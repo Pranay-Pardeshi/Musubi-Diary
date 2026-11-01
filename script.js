@@ -15,6 +15,534 @@ const firebaseConfig = {
     db.enablePersistence().catch(() => {});
     auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
 
+    // ===== DEVELOPER MODE & MOCK FIRESTORE ENGINE =====
+    const _origCollection = db.collection.bind(db);
+    const _devListeners = [];
+
+    function _getDevDB() {
+        try {
+            const raw = localStorage.getItem('musubi_dev_db');
+            if (raw) return JSON.parse(raw);
+        } catch (e) {}
+        return {
+            users: {
+                'dev-taki': { uid: 'dev-taki', username: 'Taki Tachibana', email: 'taki@musubi.dev', role: 'taki', coupleId: 'DEV888', pairTimestamp: Date.now() - 86400000, isDev: true },
+                'dev-mitsuha': { uid: 'dev-mitsuha', username: 'Mitsuha Miyamizu', email: 'mitsuha@musubi.dev', role: 'mitsuha', coupleId: 'DEV888', pairTimestamp: Date.now() - 86400000, isDev: true }
+            },
+            entries: {},
+            music_playlists: {},
+            music_data: {},
+            notifications: {},
+            now_playing: {}
+        };
+    }
+
+    function _saveDevDB(data) {
+        localStorage.setItem('musubi_dev_db', JSON.stringify(data));
+        _triggerDevListeners();
+    }
+
+    function _triggerDevListeners() {
+        _devListeners.forEach(fn => {
+            try { fn(); } catch(e) { console.error('Dev listener error:', e); }
+        });
+    }
+
+    function _createMockQuery(colName, filters, order, limit) {
+        filters = filters || [];
+        order = order || null;
+        limit = limit || null;
+        function execute() {
+            const dbData = _getDevDB();
+            let items = Object.values(dbData[colName] || {});
+            for (const f of filters) {
+                items = items.filter(item => {
+                    const itemVal = item[f.field];
+                    if (f.op === '==') return itemVal === f.val;
+                    if (f.op === '!=') return itemVal !== f.val;
+                    if (f.op === '>') return itemVal > f.val;
+                    if (f.op === '<') return itemVal < f.val;
+                    return true;
+                });
+            }
+            if (order) {
+                items.sort((a, b) => {
+                    const av = (a[order.field] && a[order.field].seconds) ? a[order.field].seconds : (a[order.field] || 0);
+                    const bv = (b[order.field] && b[order.field].seconds) ? b[order.field].seconds : (b[order.field] || 0);
+                    return order.dir === 'desc' ? (bv - av) : (av - bv);
+                });
+            }
+            if (limit && limit > 0) items = items.slice(0, limit);
+            const docs = items.map(item => ({
+                id: item.id || 'dev_doc_' + Math.random().toString(36).substr(2, 6),
+                exists: true,
+                data: () => JSON.parse(JSON.stringify(item))
+            }));
+            return {
+                docs: docs,
+                size: docs.length,
+                empty: docs.length === 0,
+                forEach: function(fn) { docs.forEach(fn); }
+            };
+        }
+
+        return {
+            where: function(field, op, val) {
+                return _createMockQuery(colName, [...filters, { field, op, val }], order, limit);
+            },
+            orderBy: function(field, dir) {
+                return _createMockQuery(colName, filters, { field, dir }, limit);
+            },
+            limit: function(lim) {
+                return _createMockQuery(colName, filters, order, lim);
+            },
+            get: function() {
+                return Promise.resolve(execute());
+            },
+            onSnapshot: function(cb) {
+                const listener = () => cb(execute());
+                _devListeners.push(listener);
+                listener();
+                return () => {
+                    const idx = _devListeners.indexOf(listener);
+                    if (idx !== -1) _devListeners.splice(idx, 1);
+                };
+            }
+        };
+    }
+
+    function _createMockCollection(colName) {
+        return {
+            add: function(data) {
+                return new Promise(resolve => {
+                    const dbData = _getDevDB();
+                    if (!dbData[colName]) dbData[colName] = {};
+                    const id = 'dev_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
+                    const docData = { ...data, id: id };
+                    if (!docData.timestamp) {
+                        docData.timestamp = { toDate: () => new Date(), seconds: Math.floor(Date.now() / 1000) };
+                    }
+                    dbData[colName][id] = docData;
+                    _saveDevDB(dbData);
+                    resolve({ id: id });
+                });
+            },
+            doc: function(docId) {
+                return {
+                    id: docId,
+                    set: function(data, options) {
+                        return new Promise(resolve => {
+                            const dbData = _getDevDB();
+                            if (!dbData[colName]) dbData[colName] = {};
+                            if (options && options.merge && dbData[colName][docId]) {
+                                dbData[colName][docId] = { ...dbData[colName][docId], ...data };
+                            } else {
+                                dbData[colName][docId] = { ...data, id: docId };
+                            }
+                            _saveDevDB(dbData);
+                            resolve();
+                        });
+                    },
+                    get: function() {
+                        return new Promise(resolve => {
+                            const dbData = _getDevDB();
+                            const doc = dbData[colName] && dbData[colName][docId];
+                            resolve({
+                                exists: !!doc,
+                                id: docId,
+                                data: () => (doc ? JSON.parse(JSON.stringify(doc)) : undefined)
+                            });
+                        });
+                    },
+                    update: function(updates) {
+                        return new Promise(resolve => {
+                            const dbData = _getDevDB();
+                            if (dbData[colName] && dbData[colName][docId]) {
+                                dbData[colName][docId] = { ...dbData[colName][docId], ...updates };
+                                _saveDevDB(dbData);
+                            }
+                            resolve();
+                        });
+                    },
+                    delete: function() {
+                        return new Promise(resolve => {
+                            const dbData = _getDevDB();
+                            if (dbData[colName] && dbData[colName][docId]) {
+                                delete dbData[colName][docId];
+                                _saveDevDB(dbData);
+                            }
+                            resolve();
+                        });
+                    },
+                    onSnapshot: function(cb) {
+                        const listener = () => {
+                            const dbData = _getDevDB();
+                            const doc = dbData[colName] && dbData[colName][docId];
+                            cb({
+                                exists: !!doc,
+                                id: docId,
+                                data: () => (doc ? JSON.parse(JSON.stringify(doc)) : undefined)
+                            });
+                        };
+                        _devListeners.push(listener);
+                        listener();
+                        return () => {
+                            const idx = _devListeners.indexOf(listener);
+                            if (idx !== -1) _devListeners.splice(idx, 1);
+                        };
+                    }
+                };
+            },
+            where: function(field, op, val) {
+                return _createMockQuery(colName, [{ field, op, val }]);
+            },
+            orderBy: function(field, dir) {
+                return _createMockQuery(colName, [], { field, dir });
+            },
+            limit: function(lim) {
+                return _createMockQuery(colName, [], null, lim);
+            },
+            get: function() {
+                return _createMockQuery(colName).get();
+            },
+            onSnapshot: function(cb) {
+                return _createMockQuery(colName).onSnapshot(cb);
+            }
+        };
+    }
+
+    db.collection = function(colName) {
+        if (currentUser && currentUser.isDev) {
+            return _createMockCollection(colName);
+        }
+        return _origCollection(colName);
+    };
+
+    // Developer Mode UI Handlers
+    let devSelectedNewRole = 'taki';
+    function setDevNewRole(role) {
+        devSelectedNewRole = role;
+        const bT = document.getElementById('dev-role-taki');
+        const bM = document.getElementById('dev-role-mitsuha');
+        if (bT) bT.classList.toggle('active', role === 'taki');
+        if (bM) bM.classList.toggle('active', role === 'mitsuha');
+    }
+
+    function toggleDevModal() {
+        const modal = document.getElementById('dev-modal-overlay');
+        if (modal) {
+            if (modal.classList.contains('active')) closeDevModal();
+            else openDevModal();
+        }
+    }
+
+    function openDevModal() {
+        const modal = document.getElementById('dev-modal-overlay');
+        if (modal) {
+            modal.classList.add('active');
+            updateDevUI();
+        }
+    }
+
+    function closeDevModal() {
+        const modal = document.getElementById('dev-modal-overlay');
+        if (modal) modal.classList.remove('active');
+    }
+
+    function switchDevTab(tab) {
+        ['accounts', 'simulators', 'data'].forEach(t => {
+            const btn = document.getElementById('dtab-btn-' + t);
+            const content = document.getElementById('dtab-' + t);
+            if (btn) btn.classList.toggle('active', t === tab);
+            if (content) content.classList.toggle('active', t === tab);
+        });
+    }
+
+    function devQuickLogin(role) {
+        const devDb = _getDevDB();
+        const uid = 'dev-' + role;
+        let user = devDb.users[uid];
+        if (!user) {
+            user = {
+                uid: uid,
+                username: role === 'taki' ? 'Taki Tachibana' : 'Mitsuha Miyamizu',
+                email: role + '@musubi.dev',
+                role: role,
+                coupleId: 'DEV888',
+                pairTimestamp: Date.now() - 86400000,
+                isDev: true
+            };
+            devDb.users[uid] = user;
+            _saveDevDB(devDb);
+        }
+        devBootUser(user);
+        closeDevModal();
+        showToast(`Logged in as ${user.username} (Dev)`, 'success');
+    }
+
+    function devBootUser(user) {
+        currentUser = { ...user, isDev: true };
+        localStorage.setItem('musubi_dev_active', 'true');
+        localStorage.setItem('musubi_dev_current_user', JSON.stringify(currentUser));
+
+        const l = document.getElementById('loading-screen');
+        const a = document.getElementById('auth-overlay');
+        if (l) l.style.display = 'none';
+        if (a) a.style.display = 'none';
+        document.getElementById('app-container').classList.remove('auth-visible');
+
+        const usernameEl = document.getElementById('settings-username');
+        if (usernameEl) usernameEl.innerHTML = `${escapeHTML(currentUser.username)} <i class="fas fa-pen" style="font-size:10px; color:var(--text-muted); margin-left:4px;"></i>`;
+        const emailEl = document.getElementById('settings-email');
+        if (emailEl) emailEl.innerText = currentUser.email || 'dev@musubi.local';
+        
+        selectedRole = (currentUser.role || 'taki').toLowerCase();
+        currentViewRole = selectedRole;
+
+        if (!document.querySelector('.view-section.active')) {
+            switchTab('entries');
+        }
+
+        checkSwap();
+        renderCalendar();
+        renderConnectionUI();
+        updateDiaryDate();
+        initDraftAutoSave();
+        loadEntries();
+        loadPlaylists();
+        updateDevUI();
+    }
+
+    function devCreateCustomAccount() {
+        const nameInput = document.getElementById('dev-new-name');
+        const coupleInput = document.getElementById('dev-new-couple');
+        const name = nameInput.value.trim();
+        if (!name) return showToast('Enter an account name', 'warning');
+        const coupleId = coupleInput.value.trim().toUpperCase() || 'DEV888';
+        
+        const uid = 'dev-custom-' + Date.now();
+        const newUser = {
+            uid: uid,
+            username: name,
+            email: name.toLowerCase().replace(/\s+/g, '') + '@musubi.dev',
+            role: devSelectedNewRole,
+            coupleId: coupleId,
+            pairTimestamp: Date.now() - 86400000,
+            isDev: true,
+            isCustom: true
+        };
+
+        const devDb = _getDevDB();
+        devDb.users[uid] = newUser;
+        _saveDevDB(devDb);
+
+        nameInput.value = '';
+        coupleInput.value = '';
+        devBootUser(newUser);
+        closeDevModal();
+        showToast(`Created & switched to ${name}`, 'success');
+    }
+
+    function devSwitchAccount(uid) {
+        const devDb = _getDevDB();
+        const user = devDb.users[uid];
+        if (user) {
+            devBootUser(user);
+            closeDevModal();
+            showToast(`Switched to ${user.username}`, 'info');
+        }
+    }
+
+    function devDeleteCustomAccount(uid, event) {
+        if (event) event.stopPropagation();
+        const devDb = _getDevDB();
+        if (devDb.users[uid]) {
+            delete devDb.users[uid];
+            _saveDevDB(devDb);
+            if (currentUser && currentUser.uid === uid) {
+                devLogout();
+            } else {
+                updateDevUI();
+            }
+            showToast('Account removed', 'info');
+        }
+    }
+
+    function devLogout() {
+        currentUser = null;
+        localStorage.removeItem('musubi_dev_active');
+        localStorage.removeItem('musubi_dev_current_user');
+        const a = document.getElementById('auth-overlay');
+        if (a) {
+            a.style.display = 'flex';
+            a.style.opacity = '1';
+        }
+        document.getElementById('app-container').classList.add('auth-visible');
+        closeDevModal();
+        updateDevUI();
+        showToast('Logged out to Auth Screen', 'info');
+    }
+
+    function devSwapPerspective() {
+        if (!currentUser) return showToast('Login as a test user first', 'warning');
+        currentViewRole = (currentViewRole === 'taki') ? 'mitsuha' : 'taki';
+        const titleEl = document.getElementById('app-title-text');
+        if (titleEl) titleEl.innerText = (currentViewRole === 'taki') ? "Taki's Diary" : "Mitsuha's Diary";
+        loadEntries();
+        renderCalendar();
+        showToast(`Viewing as ${currentViewRole.toUpperCase()}`, 'info');
+        closeDevModal();
+    }
+
+    function devToggleSwapMidnight() {
+        if (!currentUser) return showToast('Login as a test user first', 'warning');
+        // Force invert pair timestamp to simulate 24-hr swap
+        if (!currentUser.pairTimestamp) currentUser.pairTimestamp = Date.now();
+        currentUser.pairTimestamp -= 86400000;
+        checkSwap();
+        showToast('Midnight swap simulated!', 'success');
+        closeDevModal();
+    }
+
+    function devReplayTutorial(type) {
+        closeDevModal();
+        showTutorial(type);
+    }
+
+    function devResetTutorialFlags() {
+        localStorage.removeItem('mainTutorialDone');
+        localStorage.removeItem('authTutorialDone');
+        showToast('Tutorial flags reset! Reload or run tutorial to test.', 'success');
+    }
+
+    function devTriggerLock() {
+        closeDevModal();
+        const lockScreen = document.getElementById('lock-screen');
+        if (lockScreen) {
+            lockScreen.style.display = 'flex';
+            updatePinDots();
+        }
+    }
+
+    function devSetDefaultPIN() {
+        if (!currentUser) return showToast('Login as a test user first', 'warning');
+        localStorage.setItem('app-pin-' + currentUser.uid, '1234');
+        showToast("PIN set to '1234' for this account!", 'success');
+    }
+
+    function devSeedSampleMemories() {
+        if (!currentUser) return showToast('Login as a test user first', 'warning');
+        const dbData = _getDevDB();
+        const coupleId = currentUser.coupleId || 'DEV888';
+        
+        const samples = [
+            {
+                title: "Meeting at the Stairs",
+                content: "We passed each other on the stairs in Tokyo... and then we turned around and asked: 'What is your name?' ✨",
+                mood: "sun",
+                role: "taki",
+                author_uid: "dev-taki",
+                author_name: "Taki Tachibana",
+                coupleId: coupleId,
+                img: "imgs/taki/taki-img-1.png",
+                timestamp: { toDate: () => new Date(), seconds: Math.floor(Date.now() / 1000) }
+            },
+            {
+                title: "Tokyo Cafe with Friends",
+                content: "Ordered the most delicious strawberry pancakes today! Tokyo really is an incredible city. Don't waste money, Taki-kun! 🥞",
+                mood: "sun",
+                role: "mitsuha",
+                author_uid: "dev-mitsuha",
+                author_name: "Mitsuha Miyamizu",
+                coupleId: coupleId,
+                img: "imgs/mitsuha/mitsuha-img-1.png",
+                timestamp: { toDate: () => new Date(Date.now() - 86400000), seconds: Math.floor((Date.now() - 86400000) / 1000) }
+            },
+            {
+                title: "Rainy Evening in Itomori",
+                content: "The autumn rain is tapping against the shrine windows. Preparing traditional braided kumihimo cords today. 🌧️",
+                mood: "rain",
+                role: "mitsuha",
+                author_uid: "dev-mitsuha",
+                author_name: "Mitsuha Miyamizu",
+                coupleId: coupleId,
+                img: "imgs/mitsuha/mitsuha-img-3.png",
+                timestamp: { toDate: () => new Date(Date.now() - 172800000), seconds: Math.floor((Date.now() - 172800000) / 1000) }
+            }
+        ];
+
+        samples.forEach(s => {
+            const id = 'sample_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
+            dbData.entries[id] = { ...s, id };
+        });
+
+        _saveDevDB(dbData);
+        loadEntries();
+        renderCalendar();
+        showToast('3 sample memories seeded!', 'success');
+        closeDevModal();
+    }
+
+    function devClearAllMockData() {
+        if (!confirm('Are you sure you want to clear all mock dev data?')) return;
+        localStorage.removeItem('musubi_dev_db');
+        localStorage.removeItem('musubi_dev_active');
+        localStorage.removeItem('musubi_dev_current_user');
+        showToast('Mock data cleared. Reloading...', 'info');
+        setTimeout(() => location.reload(), 800);
+    }
+
+    function updateDevUI() {
+        const statusEl = document.getElementById('dev-active-status');
+        if (statusEl) {
+            if (currentUser && currentUser.isDev) {
+                statusEl.innerHTML = `<span style="color:#10b981;">● Active:</span> <strong>${escapeHTML(currentUser.username)}</strong> (${currentUser.role.toUpperCase()}) • Pair: ${currentUser.coupleId}`;
+            } else {
+                statusEl.innerHTML = `<span style="color:#f59e0b;">● No Dev Account Active</span>`;
+            }
+        }
+
+        const listEl = document.getElementById('dev-custom-accounts-list');
+        if (listEl) {
+            const devDb = _getDevDB();
+            const users = Object.values(devDb.users || {});
+            const customUsers = users.filter(u => u.isCustom);
+            if (customUsers.length === 0) {
+                listEl.innerHTML = '<div style="font-size:11.5px;color:var(--text-sub);padding:6px;text-align:center;">No custom accounts created yet.</div>';
+            } else {
+                listEl.innerHTML = customUsers.map(u => {
+                    const isActive = currentUser && currentUser.uid === u.uid;
+                    return `
+                        <div class="dev-custom-item ${isActive ? 'active' : ''}" onclick="devSwitchAccount('${u.uid}')" style="cursor:pointer;">
+                            <div>
+                                <strong style="color:var(--text-main);">${escapeHTML(u.username)}</strong>
+                                <span style="font-size:10.5px;color:var(--text-sub);margin-left:6px;">(${u.role.toUpperCase()} • ${u.coupleId})</span>
+                            </div>
+                            <div style="display:flex;align-items:center;gap:6px;">
+                                ${isActive ? '<span style="color:#10b981;font-size:10px;font-weight:700;">ACTIVE</span>' : '<button class="dev-pill-btn" style="margin:0;padding:3px 8px;font-size:10px;">Switch</button>'}
+                                <i class="fas fa-trash-alt" onclick="devDeleteCustomAccount('${u.uid}', event)" style="color:#ef4444;cursor:pointer;padding:4px;font-size:11px;" title="Delete account"></i>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+    }
+
+    // Auto-restore dev session if previously logged in
+    window.addEventListener('DOMContentLoaded', () => {
+        if (localStorage.getItem('musubi_dev_active') === 'true') {
+            try {
+                const saved = JSON.parse(localStorage.getItem('musubi_dev_current_user'));
+                if (saved) {
+                    console.log('[Dev] Restoring dev session for:', saved.username);
+                    setTimeout(() => devBootUser(saved), 200);
+                }
+            } catch (e) {}
+        }
+        updateDevUI();
+    });
+
     // ===== PERFORMANCE TIER DETECTION =====
     const perfTier = (function detectPerfTier() {
         const mem = navigator.deviceMemory || 8; // GB, default 8 for desktop

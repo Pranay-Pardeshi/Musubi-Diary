@@ -172,6 +172,19 @@
                     Continue with Google
                 </button>
 
+                <!-- DEVELOPER QUICK ACCESS -->
+                <div class="dev-quick-auth" id="dev-quick-auth">
+                    <div style="display:flex;align-items:center;gap:10px;margin:12px 0 8px;">
+                        <div style="flex:1;height:1px;background:rgba(74,144,217,0.25);"></div>
+                        <span style="font-size:10px;color:var(--theme-color);font-weight:700;letter-spacing:1px;"><i class="fas fa-terminal"></i> DEV QUICK LOGIN</span>
+                        <div style="flex:1;height:1px;background:rgba(74,144,217,0.25);"></div>
+                    </div>
+                    <div style="display:flex; gap:8px;">
+                        <button type="button" class="dev-auth-btn" onclick="devQuickLogin('taki')"><i class="fas fa-mars"></i> Taki (Test)</button>
+                        <button type="button" class="dev-auth-btn" onclick="devQuickLogin('mitsuha')"><i class="fas fa-venus"></i> Mitsuha (Test)</button>
+                    </div>
+                </div>
+
             </div>
         </div>
     </div>
@@ -733,6 +746,111 @@
     <div class="tut-wt-bubble" id="tut-wt-bubble">
         <div class="tut-wt-bubble-text" id="tut-wt-text"></div>
         <button class="tut-wt-btn" id="tut-wt-btn">Next</button>
+    </div>
+</div>
+
+<!-- FLOATING DEVELOPER BUTTON -->
+<button class="dev-fab" id="dev-fab" onclick="toggleDevModal()" title="Developer Options & Test Accounts">
+    <i class="fas fa-code"></i> <span>DEV</span>
+</button>
+
+<!-- DEVELOPER OPTIONS MODAL -->
+<div class="dev-modal-overlay" id="dev-modal-overlay" onclick="if(event.target===this)closeDevModal()">
+    <div class="dev-modal">
+        <div class="dev-modal-header">
+            <div style="display:flex;align-items:center;gap:10px;">
+                <div class="dev-header-badge"><i class="fas fa-laptop-code"></i></div>
+                <div>
+                    <h3 style="margin:0;font-size:16px;color:var(--text-main);">Developer Options</h3>
+                    <div style="font-size:11px;color:var(--text-sub);" id="dev-active-status">Active: None</div>
+                </div>
+            </div>
+            <button class="dev-close-btn" onclick="closeDevModal()"><i class="fas fa-times"></i></button>
+        </div>
+
+        <div class="dev-modal-body">
+            <!-- TABS -->
+            <div class="dev-tabs">
+                <button class="dev-tab active" id="dtab-btn-accounts" onclick="switchDevTab('accounts')"><i class="fas fa-users"></i> Accounts</button>
+                <button class="dev-tab" id="dtab-btn-simulators" onclick="switchDevTab('simulators')"><i class="fas fa-sliders-h"></i> Controls</button>
+                <button class="dev-tab" id="dtab-btn-data" onclick="switchDevTab('data')"><i class="fas fa-database"></i> Mock Data</button>
+            </div>
+
+            <!-- TAB 1: TEST ACCOUNTS -->
+            <div class="dev-tab-content active" id="dtab-accounts">
+                <div class="dev-section-label">ONE-CLICK TEST ACCOUNTS</div>
+                <div class="dev-preset-grid">
+                    <div class="dev-account-card" onclick="devQuickLogin('taki')">
+                        <div class="dev-card-avatar" style="background:#4A90D9;"><i class="fas fa-mars"></i></div>
+                        <div class="dev-card-info">
+                            <div class="dev-card-name">Taki Tachibana</div>
+                            <div class="dev-card-meta">Role: Taki • Pair: DEV888</div>
+                        </div>
+                        <button class="dev-pill-btn">Login</button>
+                    </div>
+                    <div class="dev-account-card" onclick="devQuickLogin('mitsuha')">
+                        <div class="dev-card-avatar" style="background:#FF6B81;"><i class="fas fa-venus"></i></div>
+                        <div class="dev-card-info">
+                            <div class="dev-card-name">Mitsuha Miyamizu</div>
+                            <div class="dev-card-meta">Role: Mitsuha • Pair: DEV888</div>
+                        </div>
+                        <button class="dev-pill-btn">Login</button>
+                    </div>
+                </div>
+
+                <div class="dev-section-label" style="margin-top:16px;">CREATE CUSTOM TEST ACCOUNT</div>
+                <div class="dev-create-box">
+                    <div style="display:flex; gap:8px; margin-bottom:8px;">
+                        <input type="text" id="dev-new-name" class="dev-input" placeholder="Name (e.g. Test User)">
+                        <input type="text" id="dev-new-couple" class="dev-input" placeholder="Couple ID (default: DEV888)" style="width:130px;">
+                    </div>
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <div class="role-selector" style="flex:1; margin-right:10px; margin-bottom:0;">
+                            <div class="role-btn active" id="dev-role-taki" onclick="setDevNewRole('taki')" style="padding:6px; font-size:11px;"><i class="fas fa-mars"></i> Taki</div>
+                            <div class="role-btn" id="dev-role-mitsuha" onclick="setDevNewRole('mitsuha')" style="padding:6px; font-size:11px;"><i class="fas fa-venus"></i> Mitsuha</div>
+                        </div>
+                        <button class="dev-action-btn" onclick="devCreateCustomAccount()"><i class="fas fa-plus"></i> Create & Switch</button>
+                    </div>
+                </div>
+
+                <div class="dev-section-label" style="margin-top:16px;">SAVED TEST ACCOUNTS</div>
+                <div id="dev-custom-accounts-list" class="dev-custom-list"></div>
+
+                <button class="dev-logout-btn" onclick="devLogout()"><i class="fas fa-sign-out-alt"></i> Return to Regular Login</button>
+            </div>
+
+            <!-- TAB 2: SIMULATORS & CONTROLS -->
+            <div class="dev-tab-content" id="dtab-simulators">
+                <div class="dev-section-label">DUAL-PERSPECTIVE & BODY SWAP</div>
+                <div class="dev-btn-row">
+                    <button class="dev-tool-btn" onclick="devSwapPerspective()"><i class="fas fa-sync-alt"></i> <span>Swap View (Taki ⇄ Mitsuha)</span></button>
+                    <button class="dev-tool-btn" onclick="devToggleSwapMidnight()"><i class="fas fa-moon"></i> <span>Simulate Midnight Swap</span></button>
+                </div>
+
+                <div class="dev-section-label" style="margin-top:16px;">TUTORIAL WALKTHROUGH TESTER</div>
+                <div class="dev-btn-row">
+                    <button class="dev-tool-btn" onclick="devReplayTutorial('main')"><i class="fas fa-play"></i> <span>Run Main Grand Tour</span></button>
+                    <button class="dev-tool-btn" onclick="devReplayTutorial('auth')"><i class="fas fa-compass"></i> <span>Run Auth Walkthrough</span></button>
+                </div>
+                <button class="dev-small-btn" onclick="devResetTutorialFlags()"><i class="fas fa-redo"></i> Reset Tutorial Completion Flags</button>
+
+                <div class="dev-section-label" style="margin-top:16px;">SECURITY & APP LOCK TESTER</div>
+                <div class="dev-btn-row">
+                    <button class="dev-tool-btn" onclick="devTriggerLock()"><i class="fas fa-lock"></i> <span>Trigger Lock Screen Now</span></button>
+                    <button class="dev-tool-btn" onclick="devSetDefaultPIN()"><i class="fas fa-key"></i> <span>Set PIN to 1234</span></button>
+                </div>
+            </div>
+
+            <!-- TAB 3: MOCK DATA -->
+            <div class="dev-tab-content" id="dtab-data">
+                <div class="dev-section-label">DIARY & MULTIMEDIA GENERATOR</div>
+                <p style="font-size:12px;color:var(--text-sub);margin:0 0 10px;">Populate the diary with sample memories, mood weather icons, and photos so the timeline and calendar look alive for testing.</p>
+                <button class="dev-primary-btn" onclick="devSeedSampleMemories()"><i class="fas fa-magic"></i> Seed 3 Sample Memories</button>
+
+                <div class="dev-section-label" style="margin-top:20px;">DANGER ZONE</div>
+                <button class="dev-danger-btn" onclick="devClearAllMockData()"><i class="fas fa-trash-alt"></i> Clear All Mock Dev Data</button>
+            </div>
+        </div>
     </div>
 </div>
 
