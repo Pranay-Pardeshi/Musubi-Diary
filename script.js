@@ -15,6 +15,9 @@ const firebaseConfig = {
     db.enablePersistence().catch(() => {});
     auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
 
+    // Global Core Session Variables
+    let currentUser = null, selectedRole = 'taki', currentViewRole = 'taki';
+
     // ===== DEVELOPER MODE & MOCK FIRESTORE ENGINE =====
     const _origCollection = db.collection.bind(db);
     const _devListeners = [];
@@ -48,6 +51,16 @@ const firebaseConfig = {
         });
     }
 
+    function _getTimestampVal(ts) {
+        if (!ts) return 0;
+        if (typeof ts === 'number') return ts;
+        if (typeof ts.getTime === 'function') return ts.getTime();
+        if (ts.seconds) return ts.seconds * 1000;
+        if (typeof ts.toDate === 'function') return ts.toDate().getTime();
+        const parsed = Date.parse(ts);
+        return isNaN(parsed) ? 0 : parsed;
+    }
+
     function _createMockQuery(colName, filters, order, limit) {
         filters = filters || [];
         order = order || null;
@@ -58,8 +71,8 @@ const firebaseConfig = {
             for (const f of filters) {
                 items = items.filter(item => {
                     const itemVal = item[f.field];
-                    if (f.op === '==') return itemVal === f.val;
-                    if (f.op === '!=') return itemVal !== f.val;
+                    if (f.op === '==') return String(itemVal !== undefined ? itemVal : '').toLowerCase() === String(f.val !== undefined ? f.val : '').toLowerCase();
+                    if (f.op === '!=') return String(itemVal !== undefined ? itemVal : '').toLowerCase() !== String(f.val !== undefined ? f.val : '').toLowerCase();
                     if (f.op === '>') return itemVal > f.val;
                     if (f.op === '<') return itemVal < f.val;
                     return true;
@@ -67,8 +80,8 @@ const firebaseConfig = {
             }
             if (order) {
                 items.sort((a, b) => {
-                    const av = (a[order.field] && a[order.field].seconds) ? a[order.field].seconds : (a[order.field] || 0);
-                    const bv = (b[order.field] && b[order.field].seconds) ? b[order.field].seconds : (b[order.field] || 0);
+                    const av = _getTimestampVal(a[order.field]);
+                    const bv = _getTimestampVal(b[order.field]);
                     return order.dir === 'desc' ? (bv - av) : (av - bv);
                 });
             }
@@ -100,9 +113,12 @@ const firebaseConfig = {
                 return Promise.resolve(execute());
             },
             onSnapshot: function(cb) {
-                const listener = () => cb(execute());
+                const listener = () => {
+                    const res = execute();
+                    try { cb(res); } catch(e) { console.error('Snapshot error:', e); }
+                };
                 _devListeners.push(listener);
-                listener();
+                setTimeout(listener, 0);
                 return () => {
                     const idx = _devListeners.indexOf(listener);
                     if (idx !== -1) _devListeners.splice(idx, 1);
@@ -118,10 +134,15 @@ const firebaseConfig = {
                     const dbData = _getDevDB();
                     if (!dbData[colName]) dbData[colName] = {};
                     const id = 'dev_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
-                    const docData = { ...data, id: id };
-                    if (!docData.timestamp) {
-                        docData.timestamp = { toDate: () => new Date(), seconds: Math.floor(Date.now() / 1000) };
-                    }
+                    const tsMs = _getTimestampVal(data.timestamp) || Date.now();
+                    const d = new Date(tsMs);
+                    const docData = {
+                        ...data,
+                        id: id,
+                        timestamp: tsMs,
+                        day: data.day || d.getDate(),
+                        month: data.month || d.toLocaleString('default', { month: 'short' })
+                    };
                     dbData[colName][id] = docData;
                     _saveDevDB(dbData);
                     resolve({ id: id });
@@ -134,11 +155,13 @@ const firebaseConfig = {
                         return new Promise(resolve => {
                             const dbData = _getDevDB();
                             if (!dbData[colName]) dbData[colName] = {};
+                            let docData;
                             if (options && options.merge && dbData[colName][docId]) {
-                                dbData[colName][docId] = { ...dbData[colName][docId], ...data };
+                                docData = { ...dbData[colName][docId], ...data, id: docId };
                             } else {
-                                dbData[colName][docId] = { ...data, id: docId };
+                                docData = { ...data, id: docId };
                             }
+                            dbData[colName][docId] = docData;
                             _saveDevDB(dbData);
                             resolve();
                         });
@@ -178,14 +201,16 @@ const firebaseConfig = {
                         const listener = () => {
                             const dbData = _getDevDB();
                             const doc = dbData[colName] && dbData[colName][docId];
-                            cb({
-                                exists: !!doc,
-                                id: docId,
-                                data: () => (doc ? JSON.parse(JSON.stringify(doc)) : undefined)
-                            });
+                            try {
+                                cb({
+                                    exists: !!doc,
+                                    id: docId,
+                                    data: () => (doc ? JSON.parse(JSON.stringify(doc)) : undefined)
+                                });
+                            } catch(e) { console.error('Doc snapshot error:', e); }
                         };
                         _devListeners.push(listener);
-                        listener();
+                        setTimeout(listener, 0);
                         return () => {
                             const idx = _devListeners.indexOf(listener);
                             if (idx !== -1) _devListeners.splice(idx, 1);
@@ -212,7 +237,7 @@ const firebaseConfig = {
     }
 
     db.collection = function(colName) {
-        if (currentUser && currentUser.isDev) {
+        if ((currentUser && currentUser.isDev) || localStorage.getItem('musubi_dev_active') === 'true') {
             return _createMockCollection(colName);
         }
         return _origCollection(colName);
@@ -285,24 +310,40 @@ const firebaseConfig = {
         localStorage.setItem('musubi_dev_active', 'true');
         localStorage.setItem('musubi_dev_current_user', JSON.stringify(currentUser));
 
+        // 1. Force dismiss all blocking startup overlays
         const l = document.getElementById('loading-screen');
         const a = document.getElementById('auth-overlay');
+        const tear = document.getElementById('tear-off-overlay');
+        const intro = document.getElementById('cinematic-overlay');
+        const lock = document.getElementById('lock-screen');
+        
         if (l) l.style.display = 'none';
-        if (a) a.style.display = 'none';
-        document.getElementById('app-container').classList.remove('auth-visible');
+        if (a) { a.style.display = 'none'; a.style.opacity = '0'; }
+        if (tear) tear.style.display = 'none';
+        if (intro) intro.style.display = 'none';
+        if (lock) lock.style.display = 'none';
+        
+        const appCont = document.getElementById('app-container');
+        if (appCont) appCont.classList.remove('auth-visible');
+
+        // 2. Set role & dynamic theme
+        selectedRole = (currentUser.role || 'taki').toLowerCase();
+        currentViewRole = selectedRole;
+        document.documentElement.setAttribute('data-theme', currentViewRole === 'mitsuha' ? 'mitsuha' : '');
+
+        // 3. Update headers & settings labels
+        const titleEl = document.getElementById('app-title-text');
+        if (titleEl) titleEl.innerText = `${currentViewRole.charAt(0).toUpperCase() + currentViewRole.slice(1)}'s Diary`;
 
         const usernameEl = document.getElementById('settings-username');
         if (usernameEl) usernameEl.innerHTML = `${escapeHTML(currentUser.username)} <i class="fas fa-pen" style="font-size:10px; color:var(--text-muted); margin-left:4px;"></i>`;
         const emailEl = document.getElementById('settings-email');
         if (emailEl) emailEl.innerText = currentUser.email || 'dev@musubi.local';
-        
-        selectedRole = (currentUser.role || 'taki').toLowerCase();
-        currentViewRole = selectedRole;
 
-        if (!document.querySelector('.view-section.active')) {
-            switchTab('entries');
-        }
+        // 4. Navigate into entries view
+        switchTab('entries');
 
+        // 5. Initialize/load core features
         checkSwap();
         renderCalendar();
         renderConnectionUI();
@@ -386,8 +427,9 @@ const firebaseConfig = {
     function devSwapPerspective() {
         if (!currentUser) return showToast('Login as a test user first', 'warning');
         currentViewRole = (currentViewRole === 'taki') ? 'mitsuha' : 'taki';
+        document.documentElement.setAttribute('data-theme', currentViewRole === 'mitsuha' ? 'mitsuha' : '');
         const titleEl = document.getElementById('app-title-text');
-        if (titleEl) titleEl.innerText = (currentViewRole === 'taki') ? "Taki's Diary" : "Mitsuha's Diary";
+        if (titleEl) titleEl.innerText = `${currentViewRole.charAt(0).toUpperCase() + currentViewRole.slice(1)}'s Diary`;
         loadEntries();
         renderCalendar();
         showToast(`Viewing as ${currentViewRole.toUpperCase()}`, 'info');
@@ -396,7 +438,6 @@ const firebaseConfig = {
 
     function devToggleSwapMidnight() {
         if (!currentUser) return showToast('Login as a test user first', 'warning');
-        // Force invert pair timestamp to simulate 24-hr swap
         if (!currentUser.pairTimestamp) currentUser.pairTimestamp = Date.now();
         currentUser.pairTimestamp -= 86400000;
         checkSwap();
@@ -434,40 +475,53 @@ const firebaseConfig = {
         if (!currentUser) return showToast('Login as a test user first', 'warning');
         const dbData = _getDevDB();
         const coupleId = currentUser.coupleId || 'DEV888';
+        const now = Date.now();
+        const d1 = new Date(now);
+        const d2 = new Date(now - 86400000);
+        const d3 = new Date(now - 172800000);
         
         const samples = [
             {
-                title: "Meeting at the Stairs",
-                content: "We passed each other on the stairs in Tokyo... and then we turned around and asked: 'What is your name?' ✨",
+                title: "Meeting on the Stairs in Tokyo",
+                content: "We passed each other on the stairs... and then we turned around and asked: 'What is your name?' Everything connected at that moment. ✨",
                 mood: "sun",
                 role: "taki",
                 author_uid: "dev-taki",
                 author_name: "Taki Tachibana",
                 coupleId: coupleId,
-                img: "imgs/taki/taki-img-1.png",
-                timestamp: { toDate: () => new Date(), seconds: Math.floor(Date.now() / 1000) }
+                image: "imgs/taki/taki-img-1.png",
+                timestamp: now,
+                day: d1.getDate(),
+                month: d1.toLocaleString('default', { month: 'short' }),
+                isGalleryOnly: false
             },
             {
-                title: "Tokyo Cafe with Friends",
-                content: "Ordered the most delicious strawberry pancakes today! Tokyo really is an incredible city. Don't waste money, Taki-kun! 🥞",
+                title: "Cafe Day in Shinjuku",
+                content: "Ordered the most delicious strawberry pancakes today! Tokyo really is an incredible city. Don't spend too much money, Taki-kun! 🥞",
                 mood: "sun",
                 role: "mitsuha",
                 author_uid: "dev-mitsuha",
                 author_name: "Mitsuha Miyamizu",
                 coupleId: coupleId,
-                img: "imgs/mitsuha/mitsuha-img-1.png",
-                timestamp: { toDate: () => new Date(Date.now() - 86400000), seconds: Math.floor((Date.now() - 86400000) / 1000) }
+                image: "imgs/mitsuha/mitsuha-img-1.png",
+                timestamp: now - 86400000,
+                day: d2.getDate(),
+                month: d2.toLocaleString('default', { month: 'short' }),
+                isGalleryOnly: false
             },
             {
                 title: "Rainy Evening in Itomori",
-                content: "The autumn rain is tapping against the shrine windows. Preparing traditional braided kumihimo cords today. 🌧️",
+                content: "The autumn rain is tapping against the shrine windows. Preparing the traditional braided kumihimo cords today with grandma. 🌧️",
                 mood: "rain",
                 role: "mitsuha",
                 author_uid: "dev-mitsuha",
                 author_name: "Mitsuha Miyamizu",
                 coupleId: coupleId,
-                img: "imgs/mitsuha/mitsuha-img-3.png",
-                timestamp: { toDate: () => new Date(Date.now() - 172800000), seconds: Math.floor((Date.now() - 172800000) / 1000) }
+                image: "imgs/mitsuha/mitsuha-img-3.png",
+                timestamp: now - 172800000,
+                day: d3.getDate(),
+                month: d3.toLocaleString('default', { month: 'short' }),
+                isGalleryOnly: false
             }
         ];
 
@@ -479,7 +533,7 @@ const firebaseConfig = {
         _saveDevDB(dbData);
         loadEntries();
         renderCalendar();
-        showToast('3 sample memories seeded!', 'success');
+        showToast('3 sample memories seeded with photos & moods!', 'success');
         closeDevModal();
     }
 
@@ -529,14 +583,35 @@ const firebaseConfig = {
         }
     }
 
-    // Auto-restore dev session if previously logged in
+    // Attach developer tools to window for global inline accessibility
+    window.devQuickLogin = devQuickLogin;
+    window.devBootUser = devBootUser;
+    window.toggleDevModal = toggleDevModal;
+    window.openDevModal = openDevModal;
+    window.closeDevModal = closeDevModal;
+    window.switchDevTab = switchDevTab;
+    window.setDevNewRole = setDevNewRole;
+    window.devCreateCustomAccount = devCreateCustomAccount;
+    window.devSwitchAccount = devSwitchAccount;
+    window.devDeleteCustomAccount = devDeleteCustomAccount;
+    window.devLogout = devLogout;
+    window.devSwapPerspective = devSwapPerspective;
+    window.devToggleSwapMidnight = devToggleSwapMidnight;
+    window.devReplayTutorial = devReplayTutorial;
+    window.devResetTutorialFlags = devResetTutorialFlags;
+    window.devTriggerLock = devTriggerLock;
+    window.devSetDefaultPIN = devSetDefaultPIN;
+    window.devSeedSampleMemories = devSeedSampleMemories;
+    window.devClearAllMockData = devClearAllMockData;
+
+    // Auto-restore dev session on page load
     window.addEventListener('DOMContentLoaded', () => {
         if (localStorage.getItem('musubi_dev_active') === 'true') {
             try {
                 const saved = JSON.parse(localStorage.getItem('musubi_dev_current_user'));
                 if (saved) {
                     console.log('[Dev] Restoring dev session for:', saved.username);
-                    setTimeout(() => devBootUser(saved), 200);
+                    setTimeout(() => devBootUser(saved), 150);
                 }
             } catch (e) {}
         }
@@ -563,7 +638,7 @@ const firebaseConfig = {
         return tier;
     })();
 
-    let currentUser = null, selectedRole = 'taki', currentViewRole = 'taki', entryImageData = null, entryAudioData = null, currentMood = 'sun', currentEntries = [], openEntryId = null, mediaRecorder, audioChunks = [], isRecording = false, currentPin = "", isGalleryMode = false;
+    let entryImageData = null, entryAudioData = null, currentMood = 'sun', currentEntries = [], openEntryId = null, mediaRecorder, audioChunks = [], isRecording = false, currentPin = "", isGalleryMode = false;
     let entrySongData = null, recordingTimerInterval = null, recordingSeconds = 0, audioAnalyser = null, audioContext = null, recordingStream = null;
 
     // ===== ESCAPE HTML (XSS Protection) =====
@@ -1043,6 +1118,23 @@ const firebaseConfig = {
 
     auth.onAuthStateChanged(user => {
         const l = document.getElementById('loading-screen'), a = document.getElementById('auth-overlay');
+        
+        // If developer session is active, ignore Firebase Auth updates
+        if (currentUser && currentUser.isDev) {
+            console.log('[Dev] Active dev session preserved, bypassing Firebase auth change');
+            return;
+        }
+        if (localStorage.getItem('musubi_dev_active') === 'true') {
+            try {
+                const saved = JSON.parse(localStorage.getItem('musubi_dev_current_user'));
+                if (saved) {
+                    console.log('[Dev] Restoring dev session from auth state:', saved.username);
+                    devBootUser(saved);
+                    return;
+                }
+            } catch(e) {}
+        }
+
         if (user) {
             // REAL-TIME PROFILE SYNC
             db.collection('users').doc(user.uid).onSnapshot(doc => {
@@ -1493,7 +1585,10 @@ const firebaseConfig = {
         }
     }
     function logout() { 
-        // Clear music data on logout so next sign-in starts fresh
+        // Clear dev session and music data on logout
+        localStorage.removeItem('musubi_dev_active');
+        localStorage.removeItem('musubi_dev_current_user');
+        currentUser = null;
         localStorage.removeItem('likedSongs');
         localStorage.removeItem('recentlyPlayed');
         localStorage.removeItem('_lastAuthUid');
@@ -1501,7 +1596,11 @@ const firebaseConfig = {
         localStorage.removeItem('diary-draft-content');
         likedSongs = []; recentlyPlayed = []; musicInitialized = false;
 
-        auth.signOut().then(() => location.reload()); 
+        if (typeof auth !== 'undefined' && auth.signOut) {
+            auth.signOut().catch(() => {}).then(() => location.reload());
+        } else {
+            location.reload();
+        }
     }
 
     // --- CHANGE PASSWORD ---
