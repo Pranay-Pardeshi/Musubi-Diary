@@ -457,7 +457,13 @@ const firebaseConfig = {
         b.innerText = "LOGGING IN..."; b.disabled = true;
         auth.signInWithEmailAndPassword(e, p).then(() => {
             b.innerText = "LOGIN"; b.disabled = false;
-        }).catch(err => { showToast(err.message, "error"); b.innerText = "LOGIN"; b.disabled = false; });
+        }).catch(err => {
+            const msg = (err.code === 'auth/invalid-login-credentials' || err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found')
+                ? "Incorrect email/password, no account yet (tap SIGN UP), or signed in with Google before (use Google / Forgot Password)."
+                : err.message;
+            showToast(msg, "error", 5000);
+            b.innerText = "LOGIN"; b.disabled = false;
+        });
     }
     function handleSignUp() {
         const e = document.getElementById('auth-email').value.trim(), p = document.getElementById('auth-pass').value, u = document.getElementById('auth-user').value.trim();
