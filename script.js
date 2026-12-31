@@ -438,6 +438,8 @@ const firebaseConfig = {
             a.style.opacity = '1';
         }
         document.getElementById('app-container').classList.add('auth-visible');
+        const stBtn = document.getElementById('scroll-top');
+        if (stBtn) stBtn.classList.remove('visible');
         closeDevModal();
         updateDevUI();
         showToast('Logged out to Auth Screen', 'info');
@@ -464,8 +466,19 @@ const firebaseConfig = {
         closeDevModal();
     }
 
+    let _tutTempAuthOverlay = false;
     function devReplayTutorial(type) {
         closeDevModal();
+        if (type === 'auth') {
+            const authEl = document.getElementById('auth-overlay');
+            const appEl = document.getElementById('app-container');
+            if (authEl && authEl.style.display !== 'flex') {
+                _tutTempAuthOverlay = true;
+                authEl.style.display = 'flex';
+                authEl.style.opacity = '1';
+                if (appEl) appEl.classList.add('auth-visible');
+            }
+        }
         showTutorial(type);
     }
 
@@ -508,7 +521,7 @@ const firebaseConfig = {
                 author_uid: "dev-taki",
                 author_name: "Taki Tachibana",
                 coupleId: coupleId,
-                image: "imgs/taki/taki-img-1.png",
+                image: "imgs/taki/taki-img-4.png",
                 timestamp: now,
                 day: d1.getDate(),
                 month: d1.toLocaleString('default', { month: 'short' }),
@@ -1237,8 +1250,17 @@ const firebaseConfig = {
                         maybeShowDailyTearOff();
                     }
                 } else {
-                    l.style.display = 'none'; a.style.display = 'flex';
+                    l.style.display = 'none'; a.style.display = 'flex'; a.style.opacity = '1';
                     document.getElementById('app-container').classList.add('auth-visible');
+                    const tearEl = document.getElementById('tear-off-overlay');
+                    if (tearEl) tearEl.style.display = 'none';
+                    if (!localStorage.getItem('authTutorialDone')) {
+                        setTimeout(() => {
+                            if (!currentUser && !document.body.classList.contains('tutorial-active')) {
+                                showTutorial('auth');
+                            }
+                        }, 800);
+                    }
                 }
             }, err => {
                 console.error("Profile Sync Error:", err);
@@ -1250,6 +1272,13 @@ const firebaseConfig = {
             document.getElementById('app-container').classList.add('auth-visible');
             const tearEl = document.getElementById('tear-off-overlay');
             if (tearEl) tearEl.style.display = 'none';
+            if (!localStorage.getItem('authTutorialDone')) {
+                setTimeout(() => {
+                    if (!currentUser && !document.body.classList.contains('tutorial-active')) {
+                        showTutorial('auth');
+                    }
+                }, 800);
+            }
         }
     });
 
@@ -1627,10 +1656,16 @@ const firebaseConfig = {
     function closeMiniPlayer() {
         if(window.ytPlayer && typeof ytPlayer.stopVideo === 'function') { try { ytPlayer.stopVideo(); } catch(e){} }
         const mp = document.getElementById('mini-player'); if(mp) mp.classList.remove('active');
+        document.body.classList.remove('mini-player-visible');
         const miniIcon = document.getElementById('mini-play-icon'); if(miniIcon) miniIcon.className = 'fas fa-play';
     }
     
-    function setRole(r) { selectedRole = r; document.getElementById('btn-taki').classList.toggle('active', r === 'taki'); document.getElementById('btn-mitsuha').classList.toggle('active', r === 'mitsuha'); }
+    function setRole(r) {
+        selectedRole = r;
+        document.getElementById('btn-taki').classList.toggle('active', r === 'taki');
+        document.getElementById('btn-mitsuha').classList.toggle('active', r === 'mitsuha');
+        document.documentElement.setAttribute('data-theme', r === 'mitsuha' ? 'mitsuha' : '');
+    }
     function setMood(b, m) { currentMood = m; document.querySelectorAll('.mood-opt').forEach(btn => btn.classList.remove('selected')); b.classList.add('selected'); }
     function clearEntryImg() { entryImageData = null; document.getElementById('img-preview-box').style.display = 'none'; }
     async function updatePfp(i) { if (i.files && i.files[0]) { const r = new FileReader(); r.onload = async e => { const b = await compressImage(e.target.result, 400, 400); document.getElementById('user-pfp').src = b; db.collection('users').doc(currentUser.uid).update({ pfp: b }); }; r.readAsDataURL(i.files[0]); } }
@@ -1952,7 +1987,7 @@ const firebaseConfig = {
     function closeModal() { document.getElementById('read-modal').style.display = 'none'; }
     function deleteCurrentEntry() { if(confirm("Delete this memory?") && openEntryId) db.collection('entries').doc(openEntryId).delete().then(() => { closeModal(); switchTab('entries'); }); }
 
-    setInterval(() => {
+    function updateStatusClockAndSwap() {
         const ist = getIST();
         // Calculate next midnight IST
         const nextMidnight = new Date(ist);
@@ -1960,9 +1995,18 @@ const firebaseConfig = {
         nextMidnight.setHours(0, 0, 0, 0);
         const diff = nextMidnight - ist;
         const h = Math.floor(diff / 3600000), m = Math.floor((diff % 3600000) / 60000), s = Math.floor((diff % 60000) / 1000);
-        document.getElementById('status-clock').innerText = ist.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
-        document.getElementById('swap-timer').innerText = `Swap at 12AM • ${h}h ${m}m ${s}s`;
-    }, 1000);
+        const clockEl = document.getElementById('status-clock');
+        if (clockEl) clockEl.innerText = ist.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
+        const swapEl = document.getElementById('swap-timer');
+        if (swapEl) {
+            swapEl.innerText = (window.innerWidth < 400)
+                ? `${h}h ${m}m`
+                : `Swap at 12AM • ${h}h ${m}m ${s}s`;
+        }
+    }
+    updateStatusClockAndSwap();
+    setInterval(updateStatusClockAndSwap, 1000);
+    window.addEventListener('resize', updateStatusClockAndSwap);
 
     const ist = getIST();
     document.getElementById('tear-date').innerText = ist.getDate();
@@ -2153,16 +2197,29 @@ const firebaseConfig = {
     }
 
     // --- YouTube Data API ---
+    const FALLBACK_TRENDING_SONGS = [
+        { videoId: 'a2GujJZfXpg', title: 'Sparkle (Your Name OST)', channelTitle: 'RADWIMPS', thumbnail: 'https://i.ytimg.com/vi/a2GujJZfXpg/hqdefault.jpg' },
+        { videoId: 'n89SKAymGj8', title: 'Nandemonaiya (Your Name OST)', channelTitle: 'RADWIMPS', thumbnail: 'https://i.ytimg.com/vi/n89SKAymGj8/hqdefault.jpg' },
+        { videoId: 'PDSkFeMVNFs', title: 'Zenzenzense (Your Name OST)', channelTitle: 'RADWIMPS', thumbnail: 'https://i.ytimg.com/vi/PDSkFeMVNFs/hqdefault.jpg' },
+        { videoId: 'Db35x8c9k4g', title: 'Dream Lantern (Your Name OST)', channelTitle: 'RADWIMPS', thumbnail: 'https://i.ytimg.com/vi/Db35x8c9k4g/hqdefault.jpg' },
+        { videoId: 'SX_ViT4Ra7k', title: 'Lemon', channelTitle: 'Kenshi Yonezu', thumbnail: 'https://i.ytimg.com/vi/SX_ViT4Ra7k/hqdefault.jpg' }
+    ];
+
     async function ytSearch(query, max = 15) {
         const res = await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&maxResults=${max}&q=${encodeURIComponent(query)}&type=video&videoCategoryId=10&key=${YT_API_KEY}`);
         const data = await res.json();
         if (data.error) throw new Error(data.error.message);
-        return (data.items || []).map(item => ({
-            videoId: item.id.videoId,
-            title: decodeHTMLEntities(item.snippet.title),
-            thumbnail: item.snippet.thumbnails.medium ? item.snippet.thumbnails.medium.url : item.snippet.thumbnails.default.url,
-            channelTitle: item.snippet.channelTitle
-        }));
+        return (data.items || []).map(item => {
+            const vid = item.id.videoId;
+            const t = item.snippet.thumbnails || {};
+            const thumb = (t.high && t.high.url) || (t.medium && t.medium.url) || (t.default && t.default.url) || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`;
+            return {
+                videoId: vid,
+                title: decodeHTMLEntities(item.snippet.title),
+                thumbnail: thumb,
+                channelTitle: item.snippet.channelTitle
+            };
+        });
     }
 
     function decodeHTMLEntities(text) {
@@ -2182,25 +2239,36 @@ const firebaseConfig = {
         } catch(err) { container.innerHTML = '<p style="text-align:center;padding:40px;color:#FF3B30;">'+err.message+'</p>'; }
     }
 
+    function renderTrendingList(row, songs) {
+        row.innerHTML = '';
+        row.className = 'chart-list';
+        songs.forEach((song, index) => {
+            const thumbUrl = getBestThumbnail(song);
+            row.innerHTML += `<div class="chart-row" onclick='playSong(JSON.parse(this.dataset.song))' data-song='${JSON.stringify(song).replace(/'/g, "&#39;")}' tabindex="0">
+                <div class="chart-rank">${index + 1}</div>
+                <img class="chart-img" src="${thumbUrl}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src=_imgFallback">
+                <div class="chart-info">
+                    <div class="chart-title">${escapeHTML(song.title)}</div>
+                    <div class="chart-artist">${escapeHTML(song.channelTitle)}</div>
+                </div>
+                <div class="chart-play-icon"><i class="fas fa-play"></i></div>
+            </div>`;
+        });
+    }
+
     async function fetchTrending(query) {
         const row = document.getElementById('trending-row');
         row.innerHTML = Array(5).fill('<div class="chart-row-skel"><div class="skeleton skel-num"></div><div class="skeleton skel-thumb"></div><div class="skel-info"><div class="skeleton skel-line"></div><div class="skeleton skel-line-sm"></div></div></div>').join('');
         try {
             const songs = await ytSearch(query || 'trending music 2025 hits', 12);
-            row.innerHTML = '';
-            row.className = 'chart-list';
-            songs.forEach((song, index) => {
-                row.innerHTML += `<div class="chart-row" onclick='playSong(JSON.parse(this.dataset.song))' data-song='${JSON.stringify(song).replace(/'/g, "&#39;")}' tabindex="0">
-                    <div class="chart-rank">${index + 1}</div>
-                    <img class="chart-img" src="${song.thumbnail}" loading="lazy" onerror="this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Crect fill=%22%23374151%22 width=%22100%22 height=%22100%22/%3E%3Ctext x=%2250%25%22 y=%2255%25%22 text-anchor=%22middle%22 fill=%22%239CA3AF%22 font-size=%2240%22%3E%E2%99%AA%3C/text%3E%3C/svg%3E'">
-                    <div class="chart-info">
-                        <div class="chart-title">${song.title}</div>
-                        <div class="chart-artist">${song.channelTitle}</div>
-                    </div>
-                    <div class="chart-play-icon"><i class="fas fa-play"></i></div>
-                </div>`;
-            });
-        } catch(err) { row.innerHTML = '<p style="color:var(--text-sub);font-size:12px;padding:5px;">Could not load. Try again later.</p>'; }
+            if (!songs || songs.length === 0) {
+                renderTrendingList(row, FALLBACK_TRENDING_SONGS);
+                return;
+            }
+            renderTrendingList(row, songs);
+        } catch(err) {
+            renderTrendingList(row, FALLBACK_TRENDING_SONGS);
+        }
     }
 
     // --- Playback ---
@@ -2384,7 +2452,7 @@ const firebaseConfig = {
         // If thumbnail is already a high-res URL, use it
         if (song.thumbnail && !song.thumbnail.includes('/default.')) return song.thumbnail;
         // Build best available thumbnail URL
-        return 'https://i3.ytimg.com/vi/' + song.videoId + '/hqdefault.jpg';
+        return 'https://i.ytimg.com/vi/' + song.videoId + '/hqdefault.jpg';
     }
 
     function updatePlayerUI() {
@@ -2772,12 +2840,18 @@ const firebaseConfig = {
         }
         return '<div class="song-item" onclick="playSong(JSON.parse(this.dataset.song))" data-song=\''+JSON.stringify(song).replace(/'/g, "&#39;")+'\'>'
             +(playing?'<div class="eq-bars"><span></span><span></span><span></span></div>':'<span style="width:18px;text-align:center;color:var(--text-sub);font-size:12px;">'+(index+1)+'</span>')
-            +'<img class="song-thumb" src="'+song.thumbnail+'" loading="lazy" onerror="this.src=\'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Crect fill=%22%23374151%22 width=%22100%22 height=%22100%22/%3E%3Ctext x=%2250%25%22 y=%2255%25%22 text-anchor=%22middle%22 fill=%22%239CA3AF%22 font-size=%2240%22%3E%E2%99%AA%3C/text%3E%3C/svg%3E\'">'
+            +'<img class="song-thumb" src="'+getBestThumbnail(song)+'" loading="lazy" decoding="async" onerror="this.onerror=null;this.src=_imgFallback">'
             +'<div class="song-info"><div class="song-title" style="'+(playing?'color:var(--theme-color);':'')+'">'+song.title+'</div><div class="song-artist">'+song.channelTitle+'</div></div>'
             +'<div class="song-actions">'
             +'<button class="song-action-btn'+(liked?' liked':'')+'" onclick="event.stopPropagation();toggleLikeSong(JSON.parse(this.closest(\'.song-item\').dataset.song))"><i class="'+(liked?'fas':'far')+' fa-heart"></i></button>'
             +'<button class="song-action-btn" onclick="event.stopPropagation();openSongMenu(JSON.parse(this.closest(\'.song-item\').dataset.song))"><i class="fas fa-ellipsis-vertical"></i></button>'
             +extra+'</div></div>';
+    }
+
+    function selectMusicCategory(el, query) {
+        document.querySelectorAll('#music-categories .music-chip').forEach(c => c.classList.remove('active'));
+        if (el) el.classList.add('active');
+        fetchTrending(query);
     }
 
     // --- Init Music ---
@@ -2786,9 +2860,14 @@ const firebaseConfig = {
         musicInitialized = true;
         // Start loading YT API in background when music tab opens
         loadYTApi().catch(err => console.warn('YT preload:', err));
-        // Render category chips
+        // Render category chips (Trending active by default)
         const cc = document.getElementById('music-categories');
-        if (cc) { cc.innerHTML = ''; musicCategories.forEach(cat => { cc.innerHTML += '<div class="music-chip" onclick="fetchTrending(\''+cat.q+'\')">'+cat.name+'</div>'; }); }
+        if (cc) {
+            cc.innerHTML = '';
+            musicCategories.forEach((cat, idx) => {
+                cc.innerHTML += `<div class="music-chip${idx === 0 ? ' active' : ''}" onclick="selectMusicCategory(this, '${cat.q}')">${cat.name}</div>`;
+            });
+        }
         fetchTrending();
         renderRecentRow();
         loadLikedSongs();
@@ -2802,9 +2881,11 @@ const firebaseConfig = {
         const icons = { success: 'fas fa-check-circle', error: 'fas fa-times-circle', warning: 'fas fa-exclamation-circle', info: 'fas fa-info-circle' };
         const toast = document.createElement('div');
         toast.className = `toast ${type}`;
+        toast.title = 'Tap to dismiss';
         toast.innerHTML = `<i class="${icons[type] || icons.info}"></i><span>${message}</span>`;
+        toast.onclick = function() { toast.classList.add('toast-out'); setTimeout(() => toast.remove(), 250); };
         container.appendChild(toast);
-        setTimeout(() => { toast.classList.add('toast-out'); setTimeout(() => toast.remove(), 300); }, duration);
+        setTimeout(() => { if (toast.parentNode) { toast.classList.add('toast-out'); setTimeout(() => toast.remove(), 300); } }, duration);
     }
 
     // ===== EMAIL VERIFICATION =====
@@ -3440,6 +3521,7 @@ const firebaseConfig = {
             const bar = document.getElementById('now-listening-bar');
             if (!doc.exists || !doc.data() || !doc.data().videoId) {
                 bar.classList.remove('active');
+                document.body.classList.remove('now-listening-visible');
                 partnerNowPlayingData = null;
                 if (isSpectating) exitSpectatorMode('Partner stopped playing');
                 return;
@@ -3447,6 +3529,7 @@ const firebaseConfig = {
             const data = doc.data();
             if (Date.now() - data.timestamp > 30000 && !data.isPlaying) {
                 bar.classList.remove('active');
+                document.body.classList.remove('now-listening-visible');
                 partnerNowPlayingData = null;
                 if (isSpectating) exitSpectatorMode('Partner stopped playing');
                 return;
@@ -3460,6 +3543,7 @@ const firebaseConfig = {
             const roleName = partnerRole.charAt(0).toUpperCase() + partnerRole.slice(1);
             document.getElementById('nl-text').innerHTML = `<strong>${roleName}</strong> is listening to <em>${data.title.substring(0, 30)}${data.title.length > 30 ? '...' : ''}</em>`;
             bar.classList.add('active');
+            document.body.classList.add('now-listening-visible');
 
             // === REAL-TIME SPECTATOR SYNC (onSnapshot-driven, like watching a live TV) ===
             if (isSpectating) {
@@ -3670,10 +3754,13 @@ const firebaseConfig = {
     }
 
     // ===== INTERACTIVE TUTORIAL WALKTHROUGH ENGINE =====
+    // STRICT STICKER POLICY: ONLY happy & normal stickers allowed!
+    // Mitsuha: mitsuha-img-1.png, mitsuha-img-3.png, mitsuha-img-11.png
+    // Taki: taki-img-3.png, taki-img-4.png, taki-img-5.png, taki-img-6.png, taki-img-9.png
     const authTutSteps = [
-        { img: 'imgs/mitsuha/mitsuha-img-1.png', text: "Welcome to Musubi Diary! I'm Mitsuha. Ready to connect our timelines? Start by signing in or picking a role!", action: 'next', btnLabel: 'Next', target: '.role-selector' },
-        { img: 'imgs/taki/taki-img-1.png', text: "I'm Taki! Enter your email and password, or use Google / Dev Quick Login to jump right in.", action: 'next', btnLabel: 'Next', target: '.auth-btn-group' },
-        { img: 'imgs/mitsuha/mitsuha-img-5.png', text: "Once inside, you'll get an Invite Code in Settings to pair with your partner! ✨", action: 'finish', btnLabel: 'Got it!' }
+        { img: 'imgs/mitsuha/mitsuha-img-1.png', text: "Welcome to Musubi Diary! I'm Mitsuha. Ready to connect our timelines? Start by picking a role or signing in!", action: 'next', btnLabel: 'Next', target: '.role-selector' },
+        { img: 'imgs/taki/taki-img-4.png', text: "I'm Taki! Enter your email and password, or use Google / Dev Quick Login to jump right in.", action: 'next', btnLabel: 'Next', target: '.auth-btn-group' },
+        { img: 'imgs/mitsuha/mitsuha-img-3.png', text: "Once inside, you'll get an Invite Code in Settings to pair with your partner! ✨", action: 'finish', btnLabel: 'Got it!' }
     ];
 
     function _tutEnsureDemoMusic() {
@@ -3710,7 +3797,7 @@ const firebaseConfig = {
         },
         // ENTRIES TIMELINE
         {
-            img: 'imgs/taki/taki-img-1.png',
+            img: 'imgs/taki/taki-img-4.png',
             text: "This is your Timeline! Every memory written by you or your partner shows up here.",
             action: 'next', btnLabel: 'Next',
             target: '#tab-entries',
@@ -3718,7 +3805,7 @@ const firebaseConfig = {
         },
         // WRITE DIARY TAB
         {
-            img: 'imgs/mitsuha/mitsuha-img-2.png',
+            img: 'imgs/mitsuha/mitsuha-img-3.png',
             text: "Tap the Pen icon anytime to open the Diary editor and write a new memory.",
             action: 'next', btnLabel: 'Next',
             target: '#tab-diary',
@@ -3734,7 +3821,7 @@ const firebaseConfig = {
         },
         // CALENDAR
         {
-            img: 'imgs/mitsuha/mitsuha-img-4.png',
+            img: 'imgs/mitsuha/mitsuha-img-11.png',
             text: "Over in the Calendar, all your past memories are marked by mood color on their dates.",
             action: 'next', btnLabel: 'Next',
             target: '#view-calendar .calendar-card',
@@ -3750,13 +3837,16 @@ const firebaseConfig = {
         },
         // MUSIC TAB + AUTO-PLAY
         {
-            img: 'imgs/mitsuha/mitsuha-img-5.png',
+            img: 'imgs/mitsuha/mitsuha-img-3.png',
             text: "Welcome to Music! Let's start a song from Trending Now so you can try the player. 🎵",
             action: 'next', btnLabel: 'Next',
             target: '.music-header',
             preAction: () => {
                 if (typeof switchTab === 'function') switchTab('music');
-                setTimeout(() => { _tutEnsureDemoMusic(); }, 250);
+                const tId = setTimeout(() => {
+                    if (document.body.classList.contains('tutorial-active')) _tutEnsureDemoMusic();
+                }, 250);
+                _tutPendingTimers.push(tId);
             }
         },
         // MINI PLAYER
@@ -3772,7 +3862,7 @@ const firebaseConfig = {
         },
         // FULL PLAYER: SONG / VIDEO TOGGLE
         {
-            img: 'imgs/mitsuha/mitsuha-img-3.png',
+            img: 'imgs/mitsuha/mitsuha-img-11.png',
             text: "Inside the Full Player, switch cleanly between Album Art and Music Video mode using this pill!",
             action: 'next', btnLabel: 'Next',
             target: '.fp-toggle-pill',
@@ -3783,7 +3873,7 @@ const firebaseConfig = {
         },
         // FULL PLAYER: EXTRA TOOLS & SPECTATOR MODE
         {
-            img: 'imgs/taki/taki-img-8.png',
+            img: 'imgs/taki/taki-img-9.png',
             text: "Like tracks, open live synced lyrics, or leave song notes — and when your partner plays a song, tap the Listening Together bar to sync in Spectator Mode!",
             action: 'next', btnLabel: 'Next',
             target: '.fp-extra',
@@ -3794,7 +3884,7 @@ const firebaseConfig = {
         },
         // SETTINGS: PARTNER CONNECTION
         {
-            img: 'imgs/mitsuha/mitsuha-img-6.png',
+            img: 'imgs/mitsuha/mitsuha-img-1.png',
             text: "In Settings, generate or enter an Invite Code to pair your accounts and send surprise notifications! 💌",
             action: 'next', btnLabel: 'Next',
             target: '#connect-section',
@@ -3805,7 +3895,7 @@ const firebaseConfig = {
         },
         // SETTINGS: APP LOCK PIN
         {
-            img: 'imgs/taki/taki-img-1.png',
+            img: 'imgs/taki/taki-img-6.png',
             text: "You can also set a 4-digit App Lock PIN right here to keep your diary completely private. 🔒",
             action: 'next', btnLabel: 'Next',
             target: '#settings-app-lock',
@@ -3833,9 +3923,22 @@ const firebaseConfig = {
     let _tutWtCurrentTarget = null;
     let _tutWtLayoutHandler = null;
     let _tutStepAdvanceLock = false;
+    let _tutPendingTimers = [];
+    let _tutRafId = null;
+
+    function _tutWtClearTimers() {
+        while (_tutPendingTimers.length) {
+            clearTimeout(_tutPendingTimers.pop());
+        }
+        if (_tutRafId !== null) {
+            cancelAnimationFrame(_tutRafId);
+            _tutRafId = null;
+        }
+    }
 
     function showTutorial(type = 'main') {
         clearTimeout(window._tutAutoTimer);
+        _tutWtClearTimers();
         currentTutType = type;
         currentTutSteps = type === 'auth' ? authTutSteps : mainTutSteps;
         tutWtIndex = 0;
@@ -3859,6 +3962,8 @@ const firebaseConfig = {
     }
 
     function closeTutorial() {
+        clearTimeout(window._tutAutoTimer);
+        _tutWtClearTimers();
         _tutWtClearSpotlight();
         _tutWtRemoveClickListener();
         if (_tutWtLayoutHandler) {
@@ -3868,9 +3973,30 @@ const firebaseConfig = {
         }
         document.body.classList.remove('tutorial-active');
         const overlay = document.getElementById('tut-wt-overlay');
+        const ring = document.getElementById('tut-wt-spotlight-ring');
         const wrap = document.getElementById('tut-wt-avatar-wrap');
-        if (overlay) { overlay.classList.remove('active', 'has-spotlight'); }
-        if (wrap) { wrap.classList.remove('active'); }
+        if (overlay) {
+            overlay.classList.remove('active', 'has-spotlight');
+        }
+        if (ring) {
+            ring.classList.remove('active');
+            ring.style.top = ''; ring.style.left = ''; ring.style.width = ''; ring.style.height = '';
+        }
+        if (wrap) {
+            wrap.classList.remove('active', 'tut-wt-pos-left', 'tut-wt-pos-right', 'tut-wt-pos-top', 'tut-wt-pos-bottom', 'tut-wt-compact-row');
+            wrap.style.top = ''; wrap.style.left = ''; wrap.style.right = ''; wrap.style.bottom = '';
+        }
+
+        if (_tutTempAuthOverlay) {
+            _tutTempAuthOverlay = false;
+            const authEl = document.getElementById('auth-overlay');
+            const appEl = document.getElementById('app-container');
+            if (currentUser && authEl) {
+                authEl.style.display = 'none';
+                authEl.style.opacity = '0';
+                if (appEl) appEl.classList.remove('auth-visible');
+            }
+        }
 
         if (currentTutType === 'auth') {
             localStorage.setItem('authTutorialDone', 'true');
@@ -3909,7 +4035,26 @@ const firebaseConfig = {
         }
     }
 
+    function _tutWtGetSafeBottom(screenW) {
+        if (screenW >= 1024) return 28;
+        let bottomH = 0;
+        const bar = document.querySelector('.bottom-bar');
+        if (bar && getComputedStyle(bar).display !== 'none' && getComputedStyle(bar).width !== '48px') {
+            bottomH += bar.getBoundingClientRect().height || 64;
+        }
+        const mini = document.getElementById('mini-player');
+        if (mini && mini.classList.contains('active') && !mini.classList.contains('floating-mode') && !document.body.classList.contains('full-player-open')) {
+            bottomH += mini.getBoundingClientRect().height || 64;
+        }
+        const nl = document.getElementById('now-listening-bar');
+        if (nl && nl.classList.contains('active') && !document.body.classList.contains('full-player-open')) {
+            bottomH += nl.getBoundingClientRect().height || 42;
+        }
+        return Math.max(76, Math.round(bottomH + 14));
+    }
+
     function _tutWtPositionElements(targetEl) {
+        if (!document.body.classList.contains('tutorial-active')) return;
         var wrapEl = document.getElementById('tut-wt-avatar-wrap');
         var ringEl = document.getElementById('tut-wt-spotlight-ring');
         var overlayEl = document.getElementById('tut-wt-overlay');
@@ -3921,10 +4066,10 @@ const firebaseConfig = {
         var screenH = window.innerHeight;
         var isDesktop = screenW >= 1024;
         var isSmall = screenW <= 520;
-        var safeLeft = isDesktop ? 92 : 12;
-        var safeRight = 14;
+        var safeLeft = isDesktop ? 100 : 12;
+        var safeRight = 16;
         var safeTop = isDesktop ? 56 : 16;
-        var safeBottom = isDesktop ? 28 : 84;
+        var safeBottom = _tutWtGetSafeBottom(screenW);
 
         var rect = null;
         if (targetEl) {
@@ -3948,15 +4093,16 @@ const firebaseConfig = {
         }
 
         if (rect) {
+            var isSidebarIcon = isDesktop && !!targetEl.closest('.bottom-bar');
             var targetCenterX = rect.left + rect.width / 2;
             var targetCenterY = rect.top + rect.height / 2;
 
-            // Decide orientation BEFORE measuring offsetWidth/offsetHeight so flex-direction is accurate
-            var posLeftSide = targetCenterX > screenW / 2;
+            // On desktop, when highlighting left-sidebar icons, keep the guide docked near the sidebar (left: 100px)
+            var posLeftSide = isSidebarIcon ? true : (targetCenterX > screenW / 2);
             var spaceAbove = rect.top - safeTop;
             var spaceBelow = (screenH - safeBottom) - rect.bottom;
             var isBottomTarget = rect.bottom > screenH - 135;
-            var placeTop = isBottomTarget || (spaceAbove > spaceBelow && targetCenterY > screenH * 0.42);
+            var placeTop = isSidebarIcon ? false : (isBottomTarget || (spaceAbove > spaceBelow && targetCenterY > screenH * 0.42));
 
             wrapEl.classList.add(posLeftSide ? 'tut-wt-pos-left' : 'tut-wt-pos-right');
             wrapEl.classList.add(placeTop ? 'tut-wt-pos-top' : 'tut-wt-pos-bottom');
@@ -3977,11 +4123,11 @@ const firebaseConfig = {
             targetLeft = Math.max(safeLeft, Math.min(targetLeft, screenW - safeRight - wrapW));
 
             var targetTop;
-            if (placeTop) {
-                // Keep a crisp 18px gap above the highlighted element
+            if (isSidebarIcon) {
+                targetTop = Math.max(safeTop, Math.min(rect.top - 24, screenH - safeBottom - wrapH));
+            } else if (placeTop) {
                 targetTop = Math.max(safeTop, rect.top - 18 - wrapH);
             } else {
-                // Keep a crisp 18px gap below the highlighted element
                 targetTop = Math.max(safeTop, Math.min(rect.bottom + 18, screenH - safeBottom - wrapH));
             }
 
@@ -3989,6 +4135,10 @@ const firebaseConfig = {
             wrapEl.style.top = Math.round(targetTop) + 'px';
             wrapEl.style.right = 'auto';
             wrapEl.style.bottom = 'auto';
+            var finalRect = wrapEl.getBoundingClientRect();
+            if (finalRect.right > screenW - 10) {
+                wrapEl.style.left = Math.max(8, Math.floor(targetLeft - (finalRect.right - (screenW - 10)))) + 'px';
+            }
         } else {
             wrapEl.classList.add('tut-wt-pos-right', 'tut-wt-pos-bottom');
             void wrapEl.offsetHeight;
@@ -4007,6 +4157,7 @@ const firebaseConfig = {
     }
 
     function _renderTutWtStep() {
+        _tutWtClearTimers();
         var step = currentTutSteps[tutWtIndex];
         if (!step) { closeTutorial(); return; }
 
@@ -4025,7 +4176,7 @@ const firebaseConfig = {
         _tutWtClearSpotlight();
         _tutWtRemoveClickListener();
 
-        // Update character image & alt cleanly
+        // Update character image & alt cleanly (using only happy/normal stickers)
         avatarImg.src = step.img;
         avatarImg.alt = step.img.includes('taki') ? 'Chibi Taki' : 'Chibi Mitsuha';
         avatarImg.style.animation = 'none';
@@ -4066,18 +4217,20 @@ const firebaseConfig = {
         }
 
         // Wait a frame so newly switched tabs / scrolled elements / slideUp overlays settle cleanly
-        requestAnimationFrame(() => {
+        _tutRafId = requestAnimationFrame(() => {
+            _tutRafId = null;
+            if (!document.body.classList.contains('tutorial-active')) return;
             _tutWtPositionElements(targetEl);
-            setTimeout(() => {
+            _tutPendingTimers.push(setTimeout(() => {
                 if (document.body.classList.contains('tutorial-active') && _tutWtCurrentTarget === targetEl) {
                     _tutWtPositionElements(targetEl);
                 }
-            }, 180);
-            setTimeout(() => {
+            }, 180));
+            _tutPendingTimers.push(setTimeout(() => {
                 if (document.body.classList.contains('tutorial-active') && _tutWtCurrentTarget === targetEl) {
                     _tutWtPositionElements(targetEl);
                 }
-            }, 280);
+            }, 280));
         });
 
         // Allow clicks on tutorial bubble OR inside highlighted target; block stray background clicks
@@ -5003,12 +5156,12 @@ const firebaseConfig = {
         const settings = document.getElementById('view-settings');
         if (settings) {
             const versionDiv = document.createElement('div');
-            versionDiv.style.cssText = 'text-align:center; padding:20px 0 40px; color:var(--text-muted); font-size:11px;';
+            versionDiv.style.cssText = 'text-align:center; padding:20px 0 40px; color:var(--text-sub); font-size:11px;';
             versionDiv.innerHTML = `
-                <div style="font-family:var(--font-serif); font-size:14px; margin-bottom:4px; opacity:0.6;">結び Diary</div>
+                <div style="font-family:var(--font-serif); font-size:14px; margin-bottom:4px; color:var(--text-main);">結び Diary</div>
                 <div>Version ${APP_VERSION}</div>
                 <div style="margin-top:4px;">Made with ❤️ inspired by Your Name</div>
-                <div style="margin-top:2px; font-size:10px; opacity:0.5;">© ${new Date().getFullYear()} Musubi Diary</div>
+                <div style="margin-top:2px; font-size:10px; color:var(--text-sub);">© ${new Date().getFullYear()} Musubi Diary</div>
             `;
             settings.appendChild(versionDiv);
         }
