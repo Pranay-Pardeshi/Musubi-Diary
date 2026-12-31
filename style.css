@@ -2403,182 +2403,267 @@
             border: 1px solid rgba(255,255,255,0.1) !important;
         }
 
-        /* ===== NEW YEAR 2027 CELEBRATION (YOUR NAME × KATAWARE-DOKI) ===== */
-        .ny-auth-trigger {
-            display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-            margin: 0 auto 14px; padding: 7px 15px; border-radius: 999px;
-            border: 1.5px solid var(--theme-color-alpha);
-            background: var(--theme-light); color: var(--theme-color);
-            font-size: 11.5px; font-weight: 700; letter-spacing: 0.3px;
-            cursor: pointer; touch-action: manipulation;
-            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        /* ===== NEW YEAR 2027 COUNTDOWN PILL & CELEBRATION OVERLAY ===== */
+        .ny-pill-wrap {
+            width: calc(100% - 24px);
+            margin: 12px auto 0;
+            flex-shrink: 0;
         }
-        .ny-auth-trigger:hover { transform: translateY(-1px); box-shadow: 0 4px 14px var(--theme-shadow); }
-        .ny-auth-trigger:active { transform: scale(0.96); }
+        .ny-pill-wrap.hidden { display: none !important; }
+        .ny-pill {
+            height: 36px;
+            padding: 0 14px;
+            border-radius: 999px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            background: var(--bg-card);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--theme-color-alpha);
+            box-shadow: var(--shadow-s);
+            cursor: pointer;
+            white-space: nowrap;
+            overflow: hidden;
+            transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+            touch-action: manipulation;
+        }
+        .ny-pill:hover { border-color: var(--theme-color); box-shadow: var(--shadow-m); }
+        .ny-pill:active { transform: scale(0.99); }
+        .ny-pill-left {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            min-width: 0;
+            overflow: hidden;
+        }
+        .ny-pill-comet {
+            color: #F5A623;
+            font-size: 13px;
+            flex-shrink: 0;
+            filter: drop-shadow(0 0 6px rgba(245, 166, 35, 0.5));
+        }
+        .ny-pill-label {
+            color: var(--text-sub);
+            font-size: 12px;
+            font-weight: 600;
+        }
+        .ny-pill.is-celebrating .ny-pill-label {
+            color: var(--theme-color);
+            font-weight: 700;
+        }
+        .ny-pill-sub {
+            color: var(--text-muted);
+            font-size: 11px;
+            font-weight: 500;
+        }
+        .ny-pill-timer {
+            font-variant-numeric: tabular-nums;
+            color: var(--theme-color);
+            font-weight: 700;
+            font-size: 13px;
+            letter-spacing: 0.5px;
+        }
+        .ny-pill.is-celebrating .ny-pill-timer,
+        .ny-pill.is-celebrating .ny-pill-sub { display: none; }
+        .ny-pill-dismiss {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            border: none;
+            background: transparent;
+            color: var(--text-muted);
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: background 0.2s ease, color 0.2s ease;
+        }
+        .ny-pill-dismiss:hover { background: var(--theme-light); color: var(--text-main); }
 
-        .ny2027-overlay {
-            position: fixed; inset: 0; z-index: 100500;
-            display: flex; align-items: center; justify-content: center;
-            padding: 16px; overflow: hidden;
-            opacity: 0; visibility: hidden; pointer-events: none;
-            transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.45s ease;
-            will-change: opacity;
+        @media (max-width: 359px) {
+            .ny-pill-sub { display: none; }
+            .ny-pill { padding: 0 10px; gap: 6px; }
         }
-        .ny2027-overlay.active { opacity: 1; visibility: visible; pointer-events: auto; }
+        @media (min-width: 768px) {
+            .ny-pill-wrap { width: calc(100% - 40px); }
+        }
+        @media (min-width: 1024px) {
+            .ny-pill-wrap { width: 100%; max-width: 800px; margin: 14px auto 0; }
+        }
+        @media (orientation: landscape) and (max-height: 500px) and (max-width: 1023px) {
+            .ny-pill-wrap { width: calc(100% - 20px); margin: 6px auto 0; }
+            .ny-pill { height: 32px; padding: 0 12px; }
+        }
 
-        .ny2027-sky {
-            position: absolute; inset: 0; z-index: 0; pointer-events: none;
-            transform: translateZ(0);
-            background: linear-gradient(180deg,
-                #090E1A 0%,
-                #162238 26%,
-                #2C3E6E 52%,
-                #6E569E 74%,
-                #C47A8F 90%,
-                #F7D7CE 100%);
+        html.perf-low .ny-pill,
+        html.perf-low .ny-greeting-card {
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
         }
-        [data-theme="mitsuha"] .ny2027-sky {
-            background: linear-gradient(180deg,
-                #110B1A 0%,
-                #251B3D 26%,
-                #553978 52%,
-                #A8436D 76%,
-                #E8887E 91%,
-                #FEE4CF 100%);
+        html.perf-low .ny-pill-comet { filter: none; }
+
+        /* Midnight 2027 Overlay */
+        .ny-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 100050;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            overflow: hidden;
+            transition: opacity 0.4s ease, visibility 0.4s ease;
         }
-        .ny2027-horizon-glow {
-            position: absolute; inset: 0; z-index: 0; pointer-events: none;
-            transform: translateZ(0);
-            background: radial-gradient(ellipse 85% 38% at 50% 96%, rgba(254, 228, 207, 0.32) 0%, rgba(133, 196, 237, 0.10) 45%, transparent 75%);
+        .ny-overlay.active {
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
         }
-        .ny2027-canvas {
-            position: absolute; inset: 0; width: 100%; height: 100%;
-            z-index: 1; display: block;
+        .ny-scrim {
+            position: absolute;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            background: rgba(10, 14, 28, 0.88);
+        }
+        [data-theme="mitsuha"] .ny-scrim {
+            background: radial-gradient(ellipse at 50% 35%, rgba(232, 100, 124, 0.14) 0%, rgba(10, 14, 28, 0.88) 72%);
+        }
+        .ny-canvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            display: block;
             transform: translateZ(0);
             touch-action: none;
-            cursor: crosshair;
+            pointer-events: none;
         }
 
-        .ny2027-card {
-            position: relative; z-index: 2;
-            width: 100%; max-width: 430px; max-height: calc(100dvh - 32px);
-            overflow-y: auto; -webkit-overflow-scrolling: touch;
-            background: rgba(15, 23, 42, 0.72);
-            backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
-            border: 1px solid rgba(255, 255, 255, 0.18);
-            border-radius: 24px;
-            padding: 28px 24px 24px;
+        /* Act I: Final 10s Countdown */
+        .ny-act1 {
+            position: relative;
+            z-index: 2;
+            display: none;
+            flex-direction: column;
+            align-items: center;
             text-align: center;
+            gap: 10px;
+            pointer-events: none;
+        }
+        .ny-act1.active { display: flex; }
+        .ny-act1-num {
+            font-family: 'Outfit', 'Poppins', sans-serif;
+            font-variant-numeric: tabular-nums;
+            font-size: clamp(4.5rem, 18vw, 8.5rem);
+            font-weight: 800;
+            line-height: 1;
             color: #F8FAFC;
-            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.52);
-            transform: translate3d(0, 18px, 0) scale(0.96);
-            opacity: 0;
-            transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.12s, opacity 0.45s ease 0.12s;
+            text-shadow: 0 0 32px rgba(245, 166, 35, 0.55);
             will-change: transform, opacity;
         }
-        .ny2027-overlay.active .ny2027-card {
-            transform: translate3d(0, 0, 0) scale(1);
+        @keyframes nyAct1Pulse {
+            0% { opacity: 0; transform: scale(0.74); }
+            25% { opacity: 1; transform: scale(1.06); }
+            85% { opacity: 1; transform: scale(1); }
+            100% { opacity: 0.25; transform: scale(0.92); }
+        }
+        .ny-act1-num.pulse { animation: nyAct1Pulse 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .ny-act1-caption {
+            font-size: 13px;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            color: rgba(248, 250, 252, 0.8);
+            font-weight: 600;
+        }
+
+        /* Act III: Minimalist Glassmorphic Greeting Card */
+        .ny-greeting-card {
+            position: relative;
+            z-index: 2;
+            width: 100%;
+            max-width: 480px;
+            padding: 32px 26px;
+            border-radius: 24px;
+            text-align: center;
+            background: rgba(15, 23, 42, 0.58);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.48);
+            opacity: 0;
+            transform: translate3d(0, 18px, 0) scale(0.96);
+            pointer-events: none;
+            transition: opacity 0.65s ease, transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+            will-change: opacity, transform;
+        }
+        .ny-greeting-card.active {
             opacity: 1;
+            transform: translate3d(0, 0, 0) scale(1);
+            pointer-events: auto;
         }
-        html.perf-low .ny2027-card {
-            backdrop-filter: none; -webkit-backdrop-filter: none;
-            background: rgba(15, 23, 42, 0.92);
+        html.perf-low .ny-greeting-card { background: rgba(15, 23, 42, 0.92); }
+        .ny-greeting-title {
+            font-family: 'Outfit', 'Poppins', sans-serif;
+            font-size: clamp(2rem, 6vw, 3.6rem);
+            font-weight: 800;
+            line-height: 1.12;
+            margin-bottom: 12px;
+            background: linear-gradient(135deg, #FFD166 0%, #60A5FA 52%, #FB7185 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
         }
-
-        .ny2027-close {
-            position: absolute; top: 14px; right: 14px;
-            width: 32px; height: 32px; border-radius: 50%;
-            border: 1px solid rgba(255, 255, 255, 0.22);
-            background: rgba(255, 255, 255, 0.10);
-            color: #F8FAFC; font-size: 14px;
-            display: flex; align-items: center; justify-content: center;
-            cursor: pointer; touch-action: manipulation;
-            transition: background 0.2s ease, transform 0.2s ease;
+        [data-theme="mitsuha"] .ny-greeting-title {
+            background: linear-gradient(135deg, #FFD166 0%, #FB7185 52%, #60A5FA 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
         }
-        .ny2027-close:hover { background: rgba(255, 255, 255, 0.22); transform: scale(1.06); }
-
-        .ny2027-year-row {
-            display: inline-flex; align-items: center; justify-content: center;
-            gap: 10px; margin-bottom: 10px;
+        .ny-greeting-sub {
+            font-family: var(--font-serif);
+            font-size: 15px;
+            line-height: 1.65;
+            color: rgba(248, 250, 252, 0.85);
+            margin-bottom: 10px;
         }
-        .ny2027-year-old {
-            font-family: var(--font-main); font-size: 17px; font-weight: 600;
-            color: #CBD5E1; letter-spacing: 1px;
+        .ny-greeting-hint {
+            font-size: 11.5px;
+            color: rgba(203, 213, 225, 0.82);
+            margin-bottom: 22px;
+            letter-spacing: 0.4px;
         }
-        .ny2027-year-new {
-            font-family: var(--font-main); font-size: 26px; font-weight: 800;
-            letter-spacing: 1.5px;
-            background: linear-gradient(135deg, #93C5FD 0%, #F9A8D4 55%, #FDE68A 100%);
-            -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
-        }
-        .ny2027-thread-svg { flex-shrink: 0; }
-        .ny2027-thread-path {
-            stroke-dasharray: 150; stroke-dashoffset: 150;
-            transition: stroke-dashoffset 1.2s cubic-bezier(0.22, 1, 0.36, 1) 0.25s;
-        }
-        .ny2027-overlay.active .ny2027-thread-path { stroke-dashoffset: 0; }
-
-        .ny2027-jp {
-            font-family: var(--font-serif); font-size: 12px; font-weight: 500;
-            color: #BAE6FD; letter-spacing: 2px; margin-bottom: 6px;
-        }
-        [data-theme="mitsuha"] .ny2027-jp { color: #FBCFE8; }
-
-        .ny2027-title {
-            font-family: var(--font-serif); font-size: 26px; font-weight: 700;
-            line-height: 1.22; color: #FFFFFF; margin-bottom: 8px;
-        }
-        .ny2027-subtitle {
-            font-size: 13px; line-height: 1.6; color: #E2E8F0;
-            max-width: 340px; margin: 0 auto 14px;
-        }
-        .ny2027-countdown-pill {
-            display: inline-flex; align-items: center; justify-content: center;
-            padding: 7px 14px; border-radius: 999px;
-            background: rgba(255, 255, 255, 0.12);
-            border: 1px solid rgba(255, 255, 255, 0.22);
-            color: #FEF3C7; font-size: 12px; font-weight: 700;
-            letter-spacing: 0.4px; margin-bottom: 10px;
-        }
-        .ny2027-hint {
-            font-size: 11px; color: #CBD5E1; margin-bottom: 18px;
-            display: flex; align-items: center; justify-content: center; gap: 6px;
-        }
-        .ny2027-actions {
-            display: flex; gap: 10px; flex-wrap: wrap;
-        }
-        .ny2027-btn-primary, .ny2027-btn-secondary {
-            flex: 1 1 150px; padding: 12px 16px; border-radius: 14px;
-            font-size: 13px; font-weight: 700; cursor: pointer;
-            display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+        .ny-enter-btn {
+            padding: 13px 30px;
+            border-radius: 999px;
+            border: none;
+            background: var(--theme-grad);
+            color: #FFFFFF;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
             touch-action: manipulation;
-            transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
         }
-        .ny2027-btn-primary {
-            border: none; background: var(--theme-grad); color: #FFFFFF;
-            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-        }
-        .ny2027-btn-primary:hover { transform: translateY(-1px); }
-        .ny2027-btn-secondary {
-            border: 1px solid rgba(255, 255, 255, 0.24);
-            background: rgba(255, 255, 255, 0.10); color: #F8FAFC;
-        }
-        .ny2027-btn-secondary:hover { background: rgba(255, 255, 255, 0.18); }
+        .ny-enter-btn:hover { transform: translateY(-1px); box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45); }
+        .ny-enter-btn:active { transform: scale(0.97); }
 
         @media (max-width: 380px) {
-            .ny2027-card { padding: 42px 16px 18px; border-radius: 20px; }
-            .ny2027-close { top: 10px; right: 10px; width: 30px; height: 30px; }
-            .ny2027-thread-svg { width: 76px; height: 20px; }
-            .ny2027-year-row { gap: 8px; }
-            .ny2027-title { font-size: 21px; }
-            .ny2027-year-new { font-size: 21px; }
+            .ny-greeting-card { padding: 26px 18px; border-radius: 20px; }
         }
         @media (orientation: landscape) and (max-height: 500px) {
-            .ny2027-card { padding: 16px 18px; max-width: 460px; }
-            .ny2027-title { font-size: 20px; margin-bottom: 4px; }
-            .ny2027-subtitle { font-size: 12px; margin-bottom: 8px; }
-            .ny2027-hint { margin-bottom: 10px; }
+            .ny-greeting-card { padding: 18px 20px; max-width: 440px; }
+            .ny-greeting-hint { margin-bottom: 14px; }
         }
         @media (prefers-reduced-motion: reduce) {
-            .ny2027-overlay, .ny2027-card, .ny2027-thread-path { transition: none !important; }
+            .ny-overlay, .ny-greeting-card, .ny-act1-num.pulse { transition: none !important; animation: none !important; }
         }

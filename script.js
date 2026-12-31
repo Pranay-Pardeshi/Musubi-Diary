@@ -54,7 +54,7 @@ const firebaseConfig = {
     }
     function maybeShowDailyTearOff() {
         if (!currentUser) return;
-        if (document.body.classList.contains('tutorial-active') || document.body.classList.contains('ny2027-active')) return;
+        if (document.body.classList.contains('tutorial-active') || document.body.classList.contains('ny-active')) return;
         const lockEl = document.getElementById('lock-screen');
         if (lockEl && lockEl.style.display === 'flex') return;
         const introEl = document.getElementById('cinematic-overlay');
@@ -622,7 +622,7 @@ const firebaseConfig = {
                             }
                         }, 900);
                     } else if (!lock || sessionStorage.getItem('unlocked')) {
-                        if (!maybeLaunchNewYear2027()) {
+                        if (!maybeLaunchNY2027()) {
                             maybeShowDailyTearOff();
                         }
                     }
@@ -3388,7 +3388,7 @@ const firebaseConfig = {
             localStorage.setItem('mainTutorialDone', 'true');
             if (typeof closeFullPlayer === 'function') closeFullPlayer();
             if (currentUser && typeof switchTab === 'function') switchTab('entries');
-            setTimeout(() => { if (typeof maybeLaunchNewYear2027 === 'function') maybeLaunchNewYear2027(); }, 450);
+            setTimeout(() => { if (typeof maybeLaunchNY2027 === 'function') maybeLaunchNY2027(); }, 450);
         }
     }
 
@@ -4612,113 +4612,62 @@ const firebaseConfig = {
         origLoadEntries();
     };
 
-    // ===== NEW YEAR 2027 CELEBRATION (TIAMAT COMET × KATAWARE-DOKI ENGINE) =====
-    function isNewYear2027Window(ist = getIST()) {
-        const y = ist.getFullYear(), m = ist.getMonth(), d = ist.getDate(), h = ist.getHours();
-        return (y === 2026 && m === 11 && d === 31 && h >= 19) || (y === 2027 && m === 0 && d <= 2);
-    }
+    // ===== NEW YEAR 2027 COUNTDOWN PILL & 3-ACT CANVAS CELEBRATION =====
+    const NY_TARGET_MS = new Date('2027-01-01T00:00:00+05:30').getTime();
 
-    const _nyState = {
+    const _nyEngine = {
         active: false,
+        phase: 'idle', // 'act1' | 'finale'
         rafId: 0,
-        countdownTimer: 0,
         canvas: null,
         ctx: null,
         w: 0,
         h: 0,
         dpr: 1,
+        particles: [],
         sprites: null,
-        poolMax: 420,
-        px: null, py: null, vx: null, vy: null, alpha: null, decay: null, size: null, cIdx: null,
-        count: 0,
         lastTime: 0,
-        frameMs: 0,
-        cometProgress: 0,
-        cometSplitDone: false,
-        shardActive: false,
-        shardX: 0, shardY: 0, shardVx: 0, shardVy: 0,
-        burstCooldown: 0,
+        lastCountdownSec: -1,
+        burstTimer: 0,
+        cometTimer: 0,
+        act2Elapsed: 0,
+        act3Shown: false,
+        comet: { active: false, t: 0, splitDone: false, sx: 0, sy: 0, svx: 0, svy: 0, bx: 0, by: 0, bvx: 0, bvy: 0 },
         reducedMotion: false
     };
 
-    function _nyBuildSprites() {
-        if (_nyState.sprites) return _nyState.sprites;
-        const colors = [
-            ['#FFFFFF', '#85C4ED', 'rgba(133,196,237,0)'],   // 0: Tiamat Ice Cyan
-            ['#FFFFFF', '#60A5FA', 'rgba(96,165,250,0)'],    // 1: Taki Blue
-            ['#FFFFFF', '#FB7185', 'rgba(251,113,133,0)'],   // 2: Mitsuha Rose
-            ['#FFFFFF', '#FBBF24', 'rgba(251,191,36,0)'],    // 3: Horizon Gold
-            ['#FFFFFF', '#C084FC', 'rgba(192,132,252,0)'],   // 4: Twilight Violet
-            ['#FFFFFF', '#FEE4CF', 'rgba(254,228,207,0)']    // 5: Stardust Warm White
-        ];
-        _nyState.sprites = colors.map(([c0, c1, c2]) => {
+    const _NY_COLORS = ['#3B82F6', '#60A5FA', '#E8647C', '#FB7185', '#F5A623', '#FFD166', '#F8FAFC'];
+
+    function _nyGetTierCfg() {
+        if (perfTier === 'low') return { burstCount: 20, autoMs: 1700, maxParticles: 120, trailAlpha: 0.30, maxDpr: 1 };
+        if (perfTier === 'mid') return { burstCount: 35, autoMs: 1400, maxParticles: 300, trailAlpha: 0.24, maxDpr: 1.5 };
+        return { burstCount: 60, autoMs: 900, maxParticles: 600, trailAlpha: 0.22, maxDpr: 2 };
+    }
+
+    function _nyEnsureSprites() {
+        if (_nyEngine.sprites) return _nyEngine.sprites;
+        _nyEngine.sprites = _NY_COLORS.map(hex => {
             const c = document.createElement('canvas');
-            c.width = 32;
-            c.height = 32;
+            c.width = 24;
+            c.height = 24;
             const sctx = c.getContext('2d');
-            const g = sctx.createRadialGradient(16, 16, 0, 16, 16, 16);
-            g.addColorStop(0, c0);
-            g.addColorStop(0.28, c1);
-            g.addColorStop(1, c2);
-            sctx.fillStyle = g;
-            sctx.fillRect(0, 0, 32, 32);
+            const grad = sctx.createRadialGradient(12, 12, 0, 12, 12, 12);
+            grad.addColorStop(0, '#FFFFFF');
+            grad.addColorStop(0.28, hex);
+            grad.addColorStop(1, 'rgba(0,0,0,0)');
+            sctx.fillStyle = grad;
+            sctx.fillRect(0, 0, 24, 24);
             return c;
         });
-        return _nyState.sprites;
+        return _nyEngine.sprites;
     }
 
-    function _nyAllocPool() {
-        if (_nyState.px) return;
-        const max = perfTier === 'low' ? 140 : (perfTier === 'mid' ? 300 : 520);
-        _nyState.poolMax = max;
-        _nyState.px = new Float32Array(max);
-        _nyState.py = new Float32Array(max);
-        _nyState.vx = new Float32Array(max);
-        _nyState.vy = new Float32Array(max);
-        _nyState.alpha = new Float32Array(max);
-        _nyState.decay = new Float32Array(max);
-        _nyState.size = new Float32Array(max);
-        _nyState.cIdx = new Uint8Array(max);
-    }
-
-    function _nySpawnParticle(x, y, vx, vy, decay, size, cIdx) {
-        const s = _nyState;
-        if (s.count >= s.poolMax) return;
-        const i = s.count++;
-        s.px[i] = x; s.py[i] = y;
-        s.vx[i] = vx; s.vy[i] = vy;
-        s.alpha[i] = 1;
-        s.decay[i] = decay;
-        s.size[i] = size;
-        s.cIdx[i] = cIdx;
-    }
-
-    function _nyBurst(x, y, primaryColorIdx, count) {
-        const n = perfTier === 'low' ? Math.min(count, 24) : count;
-        const isMitsuha = document.documentElement.getAttribute('data-theme') === 'mitsuha';
-        const altIdx = primaryColorIdx !== undefined ? primaryColorIdx : (isMitsuha ? 2 : 1);
-        for (let i = 0; i < n; i++) {
-            const angle = (i / n) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
-            const speed = 1.4 + Math.random() * 4.4;
-            const c = (i % 3 === 0) ? 3 : (i % 2 === 0 ? altIdx : 0);
-            _nySpawnParticle(
-                x, y,
-                Math.cos(angle) * speed,
-                Math.sin(angle) * speed - 0.4,
-                0.011 + Math.random() * 0.014,
-                10 + Math.random() * 14,
-                c
-            );
-        }
-    }
-
-    function _nyResizeCanvas() {
-        const s = _nyState;
-        if (!s.canvas || !s.ctx) return;
+    function _nyOnResize() {
+        const s = _nyEngine;
+        if (!s.canvas || !s.ctx || !s.active) return;
         const w = window.innerWidth;
         const h = window.innerHeight;
-        const maxDpr = perfTier === 'low' ? 1 : (perfTier === 'mid' ? 1.5 : 2);
-        const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+        const dpr = Math.min(window.devicePixelRatio || 1, _nyGetTierCfg().maxDpr);
         if (s.w === w && s.h === h && s.dpr === dpr) return;
         s.w = w; s.h = h; s.dpr = dpr;
         s.canvas.width = Math.floor(w * dpr);
@@ -4726,243 +4675,339 @@ const firebaseConfig = {
         s.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
-    function _nyResetComet() {
-        const s = _nyState;
-        s.cometProgress = 0;
-        s.cometSplitDone = false;
-        s.shardActive = false;
+    function _nySpawnEmber() {
+        const s = _nyEngine;
+        const cfg = _nyGetTierCfg();
+        if (s.particles.length >= cfg.maxParticles) return;
+        s.particles.push({
+            x: Math.random() * s.w,
+            y: s.h + 10,
+            vx: (Math.random() - 0.5) * 0.6,
+            vy: -(1.0 + Math.random() * 1.8),
+            alpha: 0.9,
+            decay: 0.008 + Math.random() * 0.006,
+            size: 8 + Math.random() * 8,
+            gravity: -0.005,
+            friction: 0.995,
+            spriteIdx: Math.random() > 0.5 ? 4 : 5
+        });
+    }
+
+    function _nyLaunchBurst(x, y, forceColorIdx) {
+        const s = _nyEngine;
+        const cfg = _nyGetTierCfg();
+        const isMitsuha = document.documentElement.getAttribute('data-theme') === 'mitsuha';
+        const palette = forceColorIdx !== undefined
+            ? [forceColorIdx, 5, 6]
+            : (isMitsuha ? [2, 3, 4, 5, 6, 1] : [0, 1, 4, 5, 6, 3]);
+
+        for (let i = 0; i < cfg.burstCount; i++) {
+            if (s.particles.length >= cfg.maxParticles) break;
+            const angle = (i / cfg.burstCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.22;
+            const speed = 1.6 + Math.random() * 5.0;
+            s.particles.push({
+                x, y,
+                vx: Math.cos(angle) * speed,
+                vy: Math.sin(angle) * speed - 0.5,
+                alpha: 1,
+                decay: 0.012 + Math.random() * 0.012,
+                size: 10 + Math.random() * 10,
+                gravity: 0.08,
+                friction: 0.96,
+                spriteIdx: palette[(Math.random() * palette.length) | 0]
+            });
+        }
+    }
+
+    function _nyStartComet() {
+        const c = _nyEngine.comet;
+        c.active = true;
+        c.t = 0;
+        c.splitDone = false;
+    }
+
+    function _nyShowAct1(sec) {
+        const act1 = document.getElementById('ny-act1');
+        const card = document.getElementById('ny-greeting-card');
+        const numEl = document.getElementById('ny-act1-num');
+        if (card) card.classList.remove('active');
+        if (act1) act1.classList.add('active');
+        if (numEl && _nyEngine.lastCountdownSec !== sec) {
+            _nyEngine.lastCountdownSec = sec;
+            numEl.textContent = String(sec);
+            numEl.classList.remove('pulse');
+            void numEl.offsetWidth;
+            numEl.classList.add('pulse');
+        }
+    }
+
+    function _nyEnterFinale() {
+        const s = _nyEngine;
+        if (s.phase === 'finale') return;
+        s.phase = 'finale';
+        s.act2Elapsed = 0;
+        s.act3Shown = false;
+        s.burstTimer = 0;
+        s.cometTimer = 0;
+        const act1 = document.getElementById('ny-act1');
+        if (act1) act1.classList.remove('active');
+        _nyStartComet();
+        _nyLaunchBurst(s.w * 0.28, s.h * 0.26, 0);
+        _nyLaunchBurst(s.w * 0.72, s.h * 0.24, 3);
     }
 
     function _nyTick(now) {
-        const s = _nyState;
+        const s = _nyEngine;
         if (!s.active) return;
         s.rafId = requestAnimationFrame(_nyTick);
 
         if (!s.lastTime) s.lastTime = now;
         const elapsed = now - s.lastTime;
-        const minInterval = (perfTier === 'low') ? 32 : 0;
-        if (elapsed < minInterval) return;
+        if (perfTier === 'low' && elapsed < 32) return;
         s.lastTime = now;
         const dt = Math.min(elapsed / 16.667, 2.5);
+        const cfg = _nyGetTierCfg();
 
         const ctx = s.ctx, w = s.w, h = s.h;
         if (!ctx || !w || !h) return;
 
-        // Zero-flicker motion trail fade directly over CSS Kataware-doki sky
+        // Smooth fade trail
         ctx.globalCompositeOperation = 'destination-out';
-        ctx.fillStyle = s.reducedMotion ? 'rgba(0, 0, 0, 0.35)' : 'rgba(0, 0, 0, 0.16)';
+        ctx.fillStyle = `rgba(0, 0, 0, ${cfg.trailAlpha})`;
         ctx.fillRect(0, 0, w, h);
-
         ctx.globalCompositeOperation = 'lighter';
 
-        // Advance Tiamat Comet & Split Shard
-        if (!s.reducedMotion) {
-            s.cometProgress += 0.0042 * dt;
-            if (s.cometProgress <= 1.05) {
-                const t = s.cometProgress;
-                const cx = w * (-0.06 + t * 1.12);
-                const cy = h * (0.10 + Math.sin(t * Math.PI * 0.7) * 0.06 + t * 0.14);
-
-                // Ice-cyan comet coma & tail sparks
-                const cometSparks = perfTier === 'low' ? 1 : 2;
-                for (let k = 0; k < cometSparks; k++) {
-                    _nySpawnParticle(
-                        cx + (Math.random() - 0.5) * 6,
-                        cy + (Math.random() - 0.5) * 6,
-                        -1.6 - Math.random() * 1.6,
-                        -0.25 + (Math.random() - 0.5) * 0.7,
-                        0.022 + Math.random() * 0.015,
-                        k === 0 ? 22 : 13,
-                        k === 0 ? 0 : 4
-                    );
-                }
-
-                // Tiamat Split at crest -> glowing Crimson/Rose shard curves downward
-                if (!s.cometSplitDone && t >= 0.46) {
-                    s.cometSplitDone = true;
-                    s.shardActive = true;
-                    s.shardX = cx;
-                    s.shardY = cy;
-                    s.shardVx = 2.6;
-                    s.shardVy = 1.95;
-                    _nyBurst(cx, cy, 2, 34);
-                }
-            } else if (s.cometProgress > 1.75) {
-                _nyResetComet();
+        if (s.phase === 'act1') {
+            const rem = NY_TARGET_MS - Date.now();
+            if (rem <= 0) {
+                _nyEnterFinale();
+            } else {
+                const sec = Math.max(1, Math.min(10, Math.ceil(rem / 1000)));
+                _nyShowAct1(sec);
+                if (Math.random() < (perfTier === 'low' ? 0.25 : 0.45)) _nySpawnEmber();
+            }
+        } else if (s.phase === 'finale') {
+            s.act2Elapsed += elapsed;
+            if (!s.act3Shown && s.act2Elapsed >= 1350) {
+                s.act3Shown = true;
+                const card = document.getElementById('ny-greeting-card');
+                if (card) card.classList.add('active');
             }
 
-            if (s.shardActive) {
-                s.shardX += s.shardVx * dt;
-                s.shardY += s.shardVy * dt;
-                s.shardVy += 0.018 * dt;
-                _nySpawnParticle(
-                    s.shardX, s.shardY,
-                    -0.8 + (Math.random() - 0.5) * 0.6,
-                    -0.5 + (Math.random() - 0.5) * 0.6,
-                    0.026,
-                    16,
-                    (Math.random() > 0.35) ? 2 : 3
-                );
-                if (s.shardX > w + 40 || s.shardY > h * 0.78) {
-                    s.shardActive = false;
-                    _nyBurst(Math.min(w - 40, s.shardX), Math.min(h * 0.72, s.shardY), 3, 28);
+            // Twin-tailed Your Name comet diagonally splitting into blue + pink streaks
+            const c = s.comet;
+            if (c.active) {
+                c.t += 0.006 * dt;
+                const cx = w * (-0.06 + c.t * 1.12);
+                const cy = h * (0.12 + c.t * 0.16);
+                if (c.t < 0.45) {
+                    if (s.particles.length < cfg.maxParticles) {
+                        s.particles.push({
+                            x: cx, y: cy, vx: -1.8, vy: -0.45,
+                            alpha: 1, decay: 0.024, size: 18, gravity: 0.005, friction: 0.98, spriteIdx: 4
+                        });
+                        s.particles.push({
+                            x: cx, y: cy, vx: -1.4, vy: -0.25,
+                            alpha: 0.9, decay: 0.028, size: 12, gravity: 0.005, friction: 0.98, spriteIdx: 1
+                        });
+                    }
+                } else {
+                    if (!c.splitDone) {
+                        c.splitDone = true;
+                        c.bx = cx; c.by = cy; c.bvx = 5.4; c.bvy = 0.8;
+                        c.sx = cx; c.sy = cy; c.svx = 4.6; c.svy = 2.6;
+                        _nyLaunchBurst(cx, cy, 5);
+                    }
+                    c.bx += c.bvx * dt; c.by += c.bvy * dt;
+                    c.sx += c.svx * dt; c.sy += c.svy * dt; c.svy += 0.025 * dt;
+                    if (s.particles.length < cfg.maxParticles) {
+                        s.particles.push({ x: c.bx, y: c.by, vx: -1.2, vy: -0.2, alpha: 0.95, decay: 0.026, size: 15, gravity: 0.01, friction: 0.98, spriteIdx: 1 });
+                        s.particles.push({ x: c.sx, y: c.sy, vx: -1.0, vy: -0.3, alpha: 0.95, decay: 0.026, size: 15, gravity: 0.01, friction: 0.98, spriteIdx: 3 });
+                    }
+                    if (c.bx > w + 40 && c.sy > h * 0.72) {
+                        c.active = false;
+                        s.cometTimer = 7500;
+                    }
                 }
+            } else {
+                s.cometTimer -= elapsed;
+                if (s.cometTimer <= 0) _nyStartComet();
             }
 
-            // Ambient celebratory fireworks around sky perimeter
-            s.burstCooldown -= dt;
-            if (s.burstCooldown <= 0) {
-                s.burstCooldown = perfTier === 'low' ? 75 : (perfTier === 'mid' ? 46 : 34);
-                const bx = w * (0.14 + Math.random() * 0.72);
-                const by = h * (0.12 + Math.random() * 0.28);
-                const cList = [0, 1, 2, 3, 4];
-                _nyBurst(bx, by, cList[(Math.random() * cList.length) | 0], 30);
+            // Staggered fireworks
+            s.burstTimer += elapsed;
+            if (s.burstTimer >= cfg.autoMs) {
+                s.burstTimer = 0;
+                _nyLaunchBurst(w * (0.15 + Math.random() * 0.70), h * (0.14 + Math.random() * 0.36));
             }
         }
 
-        // Update & blit pre-baked glow sprites using integer coordinates
+        // Update and draw particles
         const sprites = s.sprites;
+        const list = s.particles;
         let i = 0;
-        while (i < s.count) {
-            s.alpha[i] -= s.decay[i] * dt;
-            if (s.alpha[i] <= 0.02) {
-                const last = --s.count;
-                if (i < last) {
-                    s.px[i] = s.px[last]; s.py[i] = s.py[last];
-                    s.vx[i] = s.vx[last]; s.vy[i] = s.vy[last];
-                    s.alpha[i] = s.alpha[last]; s.decay[i] = s.decay[last];
-                    s.size[i] = s.size[last]; s.cIdx[i] = s.cIdx[last];
-                }
+        while (i < list.length) {
+            const p = list[i];
+            p.alpha -= p.decay * dt;
+            if (p.alpha <= 0.02) {
+                list[i] = list[list.length - 1];
+                list.pop();
                 continue;
             }
-            s.vx[i] *= 0.985;
-            s.vy[i] = s.vy[i] * 0.985 + 0.035 * dt;
-            s.px[i] += s.vx[i] * dt;
-            s.py[i] += s.vy[i] * dt;
+            const drag = Math.pow(p.friction, dt);
+            p.vx *= drag;
+            p.vy = p.vy * drag + p.gravity * dt;
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
 
-            const sz = s.size[i];
-            const half = sz * 0.5;
-            ctx.globalAlpha = s.alpha[i] > 1 ? 1 : s.alpha[i];
-            ctx.drawImage(sprites[s.cIdx[i]], (s.px[i] - half) | 0, (s.py[i] - half) | 0, sz | 0, sz | 0);
+            const half = p.size * 0.5;
+            ctx.globalAlpha = p.alpha > 1 ? 1 : p.alpha;
+            ctx.drawImage(sprites[p.spriteIdx], (p.x - half) | 0, (p.y - half) | 0, p.size | 0, p.size | 0);
             i++;
         }
         ctx.globalAlpha = 1;
     }
 
-    function _nyUpdateCountdownUI() {
-        const el = document.getElementById('ny2027-countdown');
-        const titleEl = document.getElementById('ny2027-title');
-        if (!el) return;
-        const ist = getIST();
-        const target = new Date(ist.getFullYear(), 0, 1, 0, 0, 0, 0);
-        if (ist.getFullYear() === 2026) {
-            target.setFullYear(2027);
-            const diff = Math.max(0, target - ist);
-            const h = String(Math.floor(diff / 3600000)).padStart(2, '0');
-            const m = String(Math.floor((diff % 3600000) / 60000)).padStart(2, '0');
-            const sec = String(Math.floor((diff % 60000) / 1000)).padStart(2, '0');
-            el.innerText = `✨ 2027 in ${h}:${m}:${sec} IST • From 7:00 PM IST`;
-            if (titleEl) titleEl.innerText = 'Forward to 2027 Together';
-        } else {
-            el.innerText = '🎆 Happy New Year 2027 • Timelines Linked (IST)';
-            if (titleEl) titleEl.innerText = 'Happy New Year 2027';
-        }
-    }
-
-    function launchNewYearCelebration(forceManual = false) {
-        if (!forceManual && !isNewYear2027Window()) return;
-        const overlay = document.getElementById('ny2027-overlay');
-        const canvas = document.getElementById('ny2027-canvas');
+    function openNYOverlay(mode = 'finale') {
+        const overlay = document.getElementById('ny-overlay');
+        const canvas = document.getElementById('ny-canvas');
+        const card = document.getElementById('ny-greeting-card');
+        const act1 = document.getElementById('ny-act1');
         if (!overlay || !canvas) return;
 
-        // Clear lock-blocking state smoothly
-        document.body.classList.add('ny2027-active');
+        _nyEngine.reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        document.body.classList.add('ny-active');
         overlay.classList.add('active');
 
-        _nyState.canvas = canvas;
-        _nyState.ctx = canvas.getContext('2d');
-        _nyState.reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        _nyBuildSprites();
-        _nyAllocPool();
-        _nyResizeCanvas();
-        _nyState.count = 0;
-        _nyResetComet();
-        _nyState.burstCooldown = 14;
-        _nyState.lastTime = 0;
-        _nyState.active = true;
-
-        // Personalized subtitle when signed in
-        const subEl = document.getElementById('ny2027-subtitle');
-        if (subEl && currentUser && currentUser.username) {
-            subEl.innerText = `${currentUser.username}, across time and twilight skies, may 2027 keep every thread between us glowing.`;
+        if (_nyEngine.reducedMotion) {
+            if (act1) act1.classList.remove('active');
+            if (card) card.classList.add('active');
+            return;
         }
 
-        _nyUpdateCountdownUI();
-        clearInterval(_nyState.countdownTimer);
-        _nyState.countdownTimer = setInterval(_nyUpdateCountdownUI, 1000);
+        _nyEngine.canvas = canvas;
+        _nyEngine.ctx = canvas.getContext('2d');
+        _nyEnsureSprites();
+        _nyEngine.active = true;
+        _nyEngine.particles.length = 0;
+        _nyEngine.lastTime = 0;
+        _nyEngine.lastCountdownSec = -1;
+        _nyResizeForce();
 
-        if (!canvas._nyBound) {
-            canvas._nyBound = true;
-            canvas.addEventListener('pointerdown', (e) => {
-                const rect = canvas.getBoundingClientRect();
-                _nyBurst(e.clientX - rect.left, e.clientY - rect.top, undefined, 36);
-            }, { passive: true });
-            window.addEventListener('resize', () => {
-                if (_nyState.active) _nyResizeCanvas();
-            }, { passive: true });
+        window.removeEventListener('resize', _nyOnResize);
+        window.addEventListener('resize', _nyOnResize, { passive: true });
+
+        if (mode === 'countdown') {
+            _nyEngine.phase = 'act1';
+            const sec = Math.max(1, Math.min(10, Math.ceil((NY_TARGET_MS - Date.now()) / 1000)));
+            _nyShowAct1(sec);
+        } else {
+            _nyEngine.phase = 'idle';
+            _nyEnterFinale();
         }
 
-        // Launch opening celebration burst right above card
-        _nyBurst(_nyState.w * 0.25, _nyState.h * 0.24, 1, 34);
-        _nyBurst(_nyState.w * 0.75, _nyState.h * 0.22, 2, 34);
-
-        cancelAnimationFrame(_nyState.rafId);
-        _nyState.rafId = requestAnimationFrame(_nyTick);
+        cancelAnimationFrame(_nyEngine.rafId);
+        _nyEngine.rafId = requestAnimationFrame(_nyTick);
     }
 
-    function closeNewYearCelebration() {
-        const overlay = document.getElementById('ny2027-overlay');
+    function _nyResizeForce() {
+        _nyEngine.w = 0;
+        _nyOnResize();
+    }
+
+    function handleNYOverlayTap(e) {
+        if (!_nyEngine.active || _nyEngine.reducedMotion) return;
+        if (e.target && e.target.closest('.ny-enter-btn')) return;
+        _nyLaunchBurst(e.clientX, e.clientY);
+    }
+
+    function closeNYOverlay() {
+        const overlay = document.getElementById('ny-overlay');
+        const card = document.getElementById('ny-greeting-card');
+        const act1 = document.getElementById('ny-act1');
         if (overlay) overlay.classList.remove('active');
-        document.body.classList.remove('ny2027-active');
-        _nyState.active = false;
-        cancelAnimationFrame(_nyState.rafId);
-        clearInterval(_nyState.countdownTimer);
-        if (_nyState.ctx && _nyState.w && _nyState.h) {
-            _nyState.ctx.clearRect(0, 0, _nyState.w, _nyState.h);
+        if (card) card.classList.remove('active');
+        if (act1) act1.classList.remove('active');
+        document.body.classList.remove('ny-active');
+
+        _nyEngine.active = false;
+        _nyEngine.phase = 'idle';
+        cancelAnimationFrame(_nyEngine.rafId);
+        window.removeEventListener('resize', _nyOnResize);
+        _nyEngine.particles.length = 0;
+        if (_nyEngine.canvas) {
+            _nyEngine.canvas.width = 0;
+            _nyEngine.canvas.height = 0;
         }
-        _nyState.count = 0;
-        localStorage.setItem('musubi_ny2027_seen', 'true');
+        localStorage.setItem('ny2027_seen', 'true');
         if (currentUser && typeof maybeShowDailyTearOff === 'function') {
             setTimeout(maybeShowDailyTearOff, 350);
         }
     }
 
-    function openNewYearWishEntry() {
-        closeNewYearCelebration();
-        if (!currentUser) {
-            showToast('Sign in to write your first 2027 memory! ✨', 'info');
-            return;
-        }
-        if (typeof switchTab === 'function') switchTab('diary');
-        const t = document.getElementById('entry-title');
-        const c = document.getElementById('entry-content');
-        if (t && !t.value.trim()) t.value = 'Our First 2027 Wish ☄️';
-        if (c) setTimeout(() => c.focus(), 180);
+    function dismissNYPill() {
+        sessionStorage.setItem('ny2027_pill_dismissed', 'true');
+        const wrap = document.getElementById('ny-pill-wrap');
+        if (wrap) wrap.classList.add('hidden');
     }
 
-    function maybeLaunchNewYear2027() {
-        if (!isNewYear2027Window()) return false;
-        if (localStorage.getItem('musubi_ny2027_seen') === 'true') return false;
-        if (document.body.classList.contains('tutorial-active') || document.body.classList.contains('ny2027-active')) return false;
+    function onNYPillClick() {
+        const rem = NY_TARGET_MS - Date.now();
+        openNYOverlay(rem > 0 && rem <= 10000 ? 'countdown' : 'finale');
+    }
+
+    function _updateNYPill() {
+        const wrap = document.getElementById('ny-pill-wrap');
+        const pill = document.getElementById('ny-pill');
+        const labelEl = document.getElementById('ny-pill-label');
+        const timerEl = document.getElementById('ny-pill-timer');
+        if (!wrap || !pill || !labelEl || !timerEl) return;
+
+        if (sessionStorage.getItem('ny2027_pill_dismissed') === 'true') {
+            wrap.classList.add('hidden');
+            return;
+        }
+        wrap.classList.remove('hidden');
+
+        const rem = NY_TARGET_MS - Date.now();
+        if (rem > 0) {
+            const totalSec = Math.floor(rem / 1000);
+            const hh = String(Math.floor(totalSec / 3600)).padStart(2, '0');
+            const mm = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
+            const ss = String(totalSec % 60).padStart(2, '0');
+            pill.classList.remove('is-celebrating');
+            labelEl.textContent = '2027 in';
+            timerEl.textContent = `${hh}:${mm}:${ss}`;
+
+            // Auto-trigger Act I in final 10 seconds when logged in & unlocked
+            if (rem <= 10000 && currentUser && !_nyEngine.active && localStorage.getItem('ny2027_seen') !== 'true') {
+                const lockEl = document.getElementById('lock-screen');
+                if (!lockEl || lockEl.style.display !== 'flex') {
+                    openNYOverlay('countdown');
+                }
+            }
+        } else {
+            pill.classList.add('is-celebrating');
+            labelEl.textContent = '✨ Happy New Year 2027!';
+            timerEl.textContent = '';
+            maybeLaunchNY2027();
+        }
+    }
+
+    function maybeLaunchNY2027() {
+        const rem = NY_TARGET_MS - Date.now();
+        if (rem > 10000) return false;
+        if (Date.now() > NY_TARGET_MS + 3 * 86400000) return false;
+        if (!currentUser) return false;
+        if (localStorage.getItem('ny2027_seen') === 'true') return false;
+        if (_nyEngine.active || document.body.classList.contains('tutorial-active')) return false;
         const lockEl = document.getElementById('lock-screen');
         if (lockEl && lockEl.style.display === 'flex') return false;
-        launchNewYearCelebration(false);
+        openNYOverlay(rem > 0 ? 'countdown' : 'finale');
         return true;
     }
 
     document.addEventListener('DOMContentLoaded', () => {
-        const authTrigger = document.getElementById('ny-auth-trigger');
-        if (authTrigger && isNewYear2027Window()) {
-            authTrigger.style.display = 'inline-flex';
-        }
+        _updateNYPill();
+        setInterval(_updateNYPill, 1000);
     });

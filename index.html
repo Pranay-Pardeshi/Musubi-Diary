@@ -144,7 +144,6 @@
         <div class="auth-card">
             <div class="auth-logo">結び Diary</div>
             <div style="font-size:12px; color:var(--text-sub); margin-top:-8px; margin-bottom:12px; font-family:var(--font-serif); letter-spacing:1px;">君の名は Exchange Diary</div>
-            <button type="button" class="ny-auth-trigger" id="ny-auth-trigger" onclick="launchNewYearCelebration(true)" style="display:none;"><i class="fas fa-meteor"></i> <span>New Year 2027 Celebration ✨</span></button>
             <div id="auth-form">
                 <input type="text" id="auth-user" class="auth-input" placeholder="Username (for Sign Up)">
                 <input type="email" id="auth-email" class="auth-input" placeholder="Email">
@@ -222,6 +221,17 @@
     </header>
 
     <div class="view-section active" id="view-entries">
+        <div class="ny-pill-wrap" id="ny-pill-wrap">
+            <div class="ny-pill" id="ny-pill" role="button" tabindex="0" onclick="onNYPillClick()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();onNYPillClick();}" aria-label="New Year 2027 Countdown">
+                <div class="ny-pill-left">
+                    <i class="fas fa-meteor ny-pill-comet" aria-hidden="true"></i>
+                    <span class="ny-pill-label" id="ny-pill-label">2027 in</span>
+                    <span class="ny-pill-sub">• IST</span>
+                    <span class="ny-pill-timer" id="ny-pill-timer">00:00:00</span>
+                </div>
+                <button type="button" class="ny-pill-dismiss" onclick="event.stopPropagation(); dismissNYPill();" aria-label="Dismiss New Year countdown"><i class="fas fa-xmark"></i></button>
+            </div>
+        </div>
         <div class="entry-search-wrap">
             <div class="entry-search-bar">
                 <i class="fas fa-search"></i>
@@ -367,7 +377,7 @@
             <div class="settings-item"><span>Dark Mode</span><label class="toggle-switch"><input type="checkbox" id="dark-mode-toggle" onchange="toggleDarkMode(this.checked)"><span class="toggle-slider"></span></label></div>
             <div class="settings-item"><span>Background Music</span><label class="toggle-switch"><input type="checkbox" id="music-toggle" onchange="toggleMusic(this.checked)"><span class="toggle-slider"></span></label></div>
             <div class="settings-item"><span><i class="fas fa-bell" style="margin-right:8px; color:var(--comet);"></i>Hourly Notifications</span><label class="toggle-switch"><input type="checkbox" id="notif-hourly-toggle" onchange="toggleHourlyNotifs(this.checked)"><span class="toggle-slider"></span></label></div>
-            <div class="settings-item" id="settings-ny2027" onclick="launchNewYearCelebration(true)" style="cursor:pointer;"><span><i class="fas fa-meteor" style="margin-right:8px; color:var(--theme-color);"></i>New Year 2027 Celebration</span><i class="fas fa-chevron-right" style="color:var(--text-muted);"></i></div>
+            <div class="settings-item" id="settings-ny2027" onclick="openNYOverlay('finale')" style="cursor:pointer;"><span><i class="fas fa-meteor" style="margin-right:8px; color:#F5A623;"></i>New Year 2027 Celebration</span><i class="fas fa-chevron-right" style="color:var(--text-muted);"></i></div>
             <div class="settings-item" onclick="showTutorial()" style="cursor:pointer;"><span><i class="fas fa-book-open" style="margin-right:8px; color:var(--theme-color);"></i>App Tutorial</span><i class="fas fa-chevron-right" style="color:var(--text-muted);"></i></div>
             <div class="settings-item" onclick="exportDiaryData()" style="cursor:pointer;"><span><i class="fas fa-file-export" style="margin-right:8px; color:var(--comet);"></i>Export Diary Data</span><i class="fas fa-chevron-right" style="color:var(--text-muted);"></i></div>
             <div class="settings-item" onclick="logout()" style="color:#FF3B30; cursor:pointer;"><span>Log Out</span><i class="fas fa-sign-out-alt"></i></div>
@@ -742,36 +752,19 @@
     </div>
 </div>
 
-<!-- NEW YEAR 2027 CELEBRATION (YOUR NAME × KATAWARE-DOKI) -->
-<div class="ny2027-overlay" id="ny2027-overlay" role="dialog" aria-modal="true" aria-labelledby="ny2027-title">
-    <div class="ny2027-sky" aria-hidden="true"></div>
-    <div class="ny2027-horizon-glow" aria-hidden="true"></div>
-    <canvas class="ny2027-canvas" id="ny2027-canvas"></canvas>
-    <div class="ny2027-card" id="ny2027-card">
-        <button type="button" class="ny2027-close" onclick="closeNewYearCelebration()" aria-label="Close New Year celebration"><i class="fas fa-xmark"></i></button>
-        <div class="ny2027-year-row" aria-hidden="true">
-            <span class="ny2027-year-old">2026</span>
-            <svg class="ny2027-thread-svg" viewBox="0 0 120 26" width="108" height="24" fill="none">
-                <path class="ny2027-thread-path" d="M4,15 C28,2 44,24 60,13 C76,2 92,24 116,11" stroke="url(#nyThreadGrad)" stroke-width="2.4" stroke-linecap="round"/>
-                <defs>
-                    <linearGradient id="nyThreadGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                        <stop offset="0%" stop-color="#60A5FA"/>
-                        <stop offset="50%" stop-color="#F43F5E"/>
-                        <stop offset="100%" stop-color="#FBBF24"/>
-                    </linearGradient>
-                </defs>
-            </svg>
-            <span class="ny2027-year-new">2027</span>
-        </div>
-        <div class="ny2027-jp">黄昏時 • 結び 2027</div>
-        <h2 class="ny2027-title" id="ny2027-title">Crossing Into 2027</h2>
-        <p class="ny2027-subtitle" id="ny2027-subtitle">Across time and twilight skies, our red thread still connects us into a brand new year.</p>
-        <div class="ny2027-countdown-pill" id="ny2027-countdown">✨ Celebrating New Year 2027 (IST)</div>
-        <div class="ny2027-hint"><i class="fas fa-wand-magic-sparkles"></i> Tap anywhere in the sky for Tiamat bursts</div>
-        <div class="ny2027-actions">
-            <button type="button" class="ny2027-btn-primary" onclick="closeNewYearCelebration()">Enter 2027 Together ✨</button>
-            <button type="button" class="ny2027-btn-secondary" onclick="openNewYearWishEntry()"><i class="fas fa-feather-pointed"></i> First 2027 Wish</button>
-        </div>
+<!-- NEW YEAR 2027 CELEBRATION (MUSUBI × NEW YEAR 2027) -->
+<div class="ny-overlay" id="ny-overlay" role="dialog" aria-modal="true" aria-labelledby="ny-greeting-title" onclick="handleNYOverlayTap(event)">
+    <div class="ny-scrim" aria-hidden="true"></div>
+    <canvas class="ny-canvas" id="ny-canvas"></canvas>
+    <div class="ny-act1" id="ny-act1" aria-live="polite">
+        <div class="ny-act1-num" id="ny-act1-num">10</div>
+        <div class="ny-act1-caption">Counting down to 2027 (IST)</div>
+    </div>
+    <div class="ny-greeting-card" id="ny-greeting-card">
+        <h2 class="ny-greeting-title" id="ny-greeting-title">Happy New Year 2027</h2>
+        <p class="ny-greeting-sub">結び — May our timelines stay connected.</p>
+        <div class="ny-greeting-hint">Tap anywhere for fireworks</div>
+        <button type="button" class="ny-enter-btn" onclick="event.stopPropagation(); closeNYOverlay();">Enter Diary</button>
     </div>
 </div>
 
