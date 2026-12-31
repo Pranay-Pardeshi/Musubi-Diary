@@ -7,6 +7,8 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
     localStorage.removeItem('_lastAuthUid');
     localStorage.removeItem('likedSongs');
     localStorage.removeItem('recentlyPlayed');
+    localStorage.removeItem('authTutorialDone');
+    localStorage.removeItem('mainTutorialDone');
     sessionStorage.removeItem('unlocked');
     if (window.indexedDB && typeof indexedDB.databases === 'function') {
         indexedDB.databases().then(dbs => {
@@ -50,6 +52,10 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
 
     let entryImageData = null, entryAudioData = null, currentMood = 'sun', currentEntries = [], openEntryId = null, mediaRecorder, audioChunks = [], isRecording = false, currentPin = "", isGalleryMode = false;
     let entrySongData = null, recordingTimerInterval = null, recordingSeconds = 0, audioAnalyser = null, audioContext = null, recordingStream = null;
+    let _entriesUnsub = null, _galleryUnsub = null, _userProfileUnsub = null, _mpPopTimer = null;
+    function getMainTutKey() {
+        return (currentUser && currentUser.uid) ? ('mainTutorialDone_' + currentUser.uid) : 'mainTutorialDone';
+    }
 
     // ===== ESCAPE HTML (XSS Protection) =====
     function escapeHTML(str) { if (!str) return ''; const d = document.createElement('div'); d.appendChild(document.createTextNode(str)); return d.innerHTML; }
@@ -154,7 +160,7 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
             const iframe = document.getElementById('intro-iframe');
             if (iframe) iframe.src = "";
             if (typeof activateWinterExperience === 'function') activateWinterExperience();
-            if (!localStorage.getItem('mainTutorialDone')) {
+            if (!localStorage.getItem(getMainTutKey())) {
                 setTimeout(() => showTutorial('main'), 600);
             } else {
                 maybeShowDailyTearOff();
@@ -199,7 +205,7 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
                 sessionStorage.setItem('unlocked', 'true');
                 currentPin = ""; 
                 updatePinDots();
-                if (!localStorage.getItem('mainTutorialDone')) {
+                if (!localStorage.getItem(getMainTutKey())) {
                     setTimeout(() => showTutorial('main'), 600);
                 } else {
                     if (typeof activateWinterExperience === 'function') activateWinterExperience();
@@ -446,6 +452,7 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
                 let width = img.width, height = img.height;
                 if (width > height) { if (width > maxWidth) { height *= maxWidth / width; width = maxWidth; } }
                 else { if (height > maxHeight) { width *= maxHeight / height; height = maxHeight; } }
+                img.onerror = () => resolve(base64Str);
                 canvas.width = width; canvas.height = height;
                 const ctx = canvas.getContext('2d');
                 ctx.drawImage(img, 0, 0, width, height);
@@ -456,17 +463,21 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
 
     function previewEntryImg(i) {
         if (i.files && i.files[0]) {
+            const file = i.files[0];
+            i.value = '';
             const r = new FileReader();
             r.onload = async e => {
                 entryImageData = await compressImage(e.target.result);
-                if (isGalleryMode) { saveEntry(); }
-                else {
+                if (isGalleryMode) {
+                    editingEntryId = null;
+                    saveEntry();
+                } else {
                     document.getElementById('entry-img-preview').src = entryImageData;
                     document.getElementById('entry-img-preview').style.display = 'block';
                     document.getElementById('img-preview-box').style.display = 'block';
                 }
             };
-            r.readAsDataURL(i.files[0]);
+            r.readAsDataURL(file);
         }
     }
 
@@ -599,10 +610,14 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
 
     auth.onAuthStateChanged(user => {
         const l = document.getElementById('loading-screen'), a = document.getElementById('auth-overlay');
+        if (_userProfileUnsub) { _userProfileUnsub(); _userProfileUnsub = null; }
 
         if (user) {
+            if (document.body.classList.contains('tutorial-active') && currentTutType === 'auth') {
+                closeTutorial();
+            }
             // REAL-TIME PROFILE SYNC
-            db.collection('users').doc(user.uid).onSnapshot(doc => {
+            _userProfileUnsub = db.collection('users').doc(user.uid).onSnapshot(doc => {
                 if (doc.exists) {
                     currentUser = doc.data(); 
                     currentUser.uid = user.uid;
@@ -643,7 +658,7 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
                     if (!introCurrentlyPlaying && (!lock || sessionStorage.getItem('unlocked')) && (sessionStorage.getItem('justSignedUp') === 'true' || !localStorage.getItem(introSeenKey))) {
                         sessionStorage.removeItem('justSignedUp');
                         playIntroSequence(currentUser.role);
-                    } else if (!introCurrentlyPlaying && !localStorage.getItem('mainTutorialDone') && (!lock || sessionStorage.getItem('unlocked'))) {
+                    } else if (!introCurrentlyPlaying && !localStorage.getItem(getMainTutKey()) && (!lock || sessionStorage.getItem('unlocked'))) {
                         clearTimeout(window._tutAutoTimer);
                         window._tutAutoTimer = setTimeout(() => {
                             const curIntro = document.getElementById('cinematic-overlay');
@@ -851,13 +866,20 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
 
     // --- LOGIC ---
     function saveEntry() {
-        if (!currentUser.coupleId) return showToast("Connect with your partner first", "warning");
-        const t = document.getElementById('entry-title').value, c = document.getElementById('entry-content').value;
         const isQuickGallery = isGalleryMode;
+        if (!currentUser || !currentUser.coupleId) {
+            if (isQuickGallery) {
+                isGalleryMode = false;
+                entryImageData = null;
+            }
+            return showToast("Connect with your partner first", "warning");
+        }
+        const t = isQuickGallery ? '' : document.getElementById('entry-title').value;
+        const c = isQuickGallery ? '' : document.getElementById('entry-content').value;
         if (!t && !entryImageData) return showToast("Add content or a photo!", "warning");
         
         const saveBtn = document.getElementById('save-entry-btn');
-        if (saveBtn) { saveBtn.disabled = true; saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin" style="margin-right:6px;"></i>Saving...'; }
+        if (!isQuickGallery && saveBtn) { saveBtn.disabled = true; saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin" style="margin-right:6px;"></i>Saving...'; }
         const ist = getIST();
         
         // FIX: Save to the role currently being VIEWED (the swapped body)
@@ -870,25 +892,30 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
             title: t || (isQuickGallery ? "Photo Memory" : "Untitled"), 
             content: c || "", 
             image: entryImageData || null, 
-            audio: entryAudioData || null, 
-            song: entrySongData || null,
-            mood: currentMood, 
+            audio: isQuickGallery ? null : (entryAudioData || null), 
+            song: isQuickGallery ? null : (entrySongData || null),
+            mood: isQuickGallery ? 'sun' : currentMood, 
             timestamp: ist.getTime(), 
             day: ist.getDate(), 
             month: ist.toLocaleString('default', { month: 'short' }),
             isGalleryOnly: isQuickGallery
         }).then(() => {
-            document.getElementById('entry-title').value = ''; document.getElementById('entry-content').value = '';
-            document.getElementById('img-preview-box').style.display = 'none'; entryImageData = null; clearAudio(); clearAttachedSong();
+            entryImageData = null;
             isGalleryMode = false;
-            clearDiaryDrafts();
-            const saveBtn = document.getElementById('save-entry-btn');
-            if (saveBtn) { saveBtn.disabled = false; saveBtn.innerHTML = '<i class="fas fa-paper-plane"></i> SAVE TO TIMELINE'; }
+            if (!isQuickGallery) {
+                document.getElementById('entry-title').value = ''; document.getElementById('entry-content').value = '';
+                document.getElementById('img-preview-box').style.display = 'none'; clearAudio(); clearAttachedSong();
+                clearDiaryDrafts();
+                const btn = document.getElementById('save-entry-btn');
+                if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-paper-plane"></i> SAVE TO TIMELINE'; }
+            }
             switchTab(isQuickGallery ? 'gallery' : 'entries');
-            showToast("Memory woven into Musubi ✨", "success");
+            showToast(isQuickGallery ? "Photo added to Gallery ✨" : "Memory woven into Musubi ✨", "success");
         }).catch(err => {
-            const saveBtn = document.getElementById('save-entry-btn');
-            if (saveBtn) { saveBtn.disabled = false; saveBtn.innerHTML = '<i class="fas fa-paper-plane"></i> SAVE TO TIMELINE'; }
+            isGalleryMode = false;
+            if (isQuickGallery) entryImageData = null;
+            const btn = document.getElementById('save-entry-btn');
+            if (!isQuickGallery && btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-paper-plane"></i> SAVE TO TIMELINE'; }
             showToast("Failed to save: " + (err.message || 'Unknown error'), "error");
         });
     }
@@ -896,12 +923,13 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
     function loadEntries() {
         const list = document.getElementById('entry-list');
         const searchInput = document.getElementById('entry-search');
+        if (_entriesUnsub) { _entriesUnsub(); _entriesUnsub = null; }
         if (!currentUser || !currentUser.coupleId) { 
             document.getElementById('pair-badge').classList.remove('active');
             list.innerHTML = '<div class="empty-state"><div class="empty-state-icon"><i class="fas fa-link"></i></div><div class="empty-state-title">Not Connected</div><div class="empty-state-desc">Connect with your partner in Settings to view and share diary memories.</div><button class="empty-state-action" onclick="switchTab(\'settings\')"><i class="fas fa-gear" style="margin-right:6px;"></i>Go to Settings</button></div>'; return; 
         }
         checkPartnerLinked();
-        db.collection('entries').where('coupleId', '==', currentUser.coupleId).where('role', '==', currentViewRole.toLowerCase()).orderBy('timestamp', 'desc').limit(20).onSnapshot(snap => {
+        _entriesUnsub = db.collection('entries').where('coupleId', '==', currentUser.coupleId).where('role', '==', currentViewRole.toLowerCase()).orderBy('timestamp', 'desc').limit(20).onSnapshot(snap => {
             currentEntries = [];
             snap.forEach(doc => {
                 const data = doc.data(); data.id = doc.id;
@@ -924,7 +952,7 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
                 list.appendChild(frag);
                 if(currentEntries.length === 0) list.innerHTML = '<div class="empty-state"><div class="empty-state-icon"><i class="fas fa-book-open"></i></div><div class="empty-state-title">No Entries Yet</div><div class="empty-state-desc">Your diary entries will appear here. Start writing your first memory!</div><button class="empty-state-action" onclick="switchTab(\'diary\')"><i class="fas fa-pen" style="margin-right:6px;"></i>Write First Entry</button></div>';
             }
-        });
+        }, err => console.warn('Entries listener:', err));
     }
 
     // PULL REFRESH
@@ -945,6 +973,11 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
         if (currentDiaryVisible && currentDiaryVisible.style.display === 'flex' && name !== 'diary' && hasDiaryUnsavedChanges()) {
             if (!confirm("You have unsaved diary content. Leave anyway?")) return;
         }
+        if (name !== 'diary' && typeof editingEntryId !== 'undefined' && editingEntryId) {
+            editingEntryId = null;
+            const saveBtn = document.getElementById('save-entry-btn');
+            if (saveBtn) { saveBtn.disabled = false; saveBtn.innerHTML = '<i class="fas fa-paper-plane"></i> SAVE TO TIMELINE'; }
+        }
         document.querySelectorAll('.view-section').forEach(v => { v.style.display = 'none'; v.classList.remove('active'); });
         const target = document.getElementById(`view-${name}`); if(target) { target.style.display = 'flex'; target.classList.add('active'); }
         document.querySelectorAll('.bar-icon').forEach(i => i.classList.remove('active'));
@@ -957,15 +990,16 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
             s.setAttribute('aria-selected', isSel ? 'true' : 'false');
         });
         if(name === 'entries') loadEntries(); if(name === 'calendar') renderCalendar(); if(name === 'music') initMusic(); if(name === 'gallery') {
+            if (_galleryUnsub) { _galleryUnsub(); _galleryUnsub = null; }
             const g = document.getElementById('gallery-container'); g.innerHTML = '';
             const gc = document.getElementById('gallery-count');
-            if(!currentUser.coupleId) { 
+            if(!currentUser || !currentUser.coupleId) { 
                 if(gc) gc.innerText = '0 photos';
                 g.innerHTML = '<div class="empty-state"><div class="empty-state-icon"><i class="fas fa-link"></i></div><div class="empty-state-title">Not Connected</div><div class="empty-state-desc">Connect with your partner in Settings to start sharing photos.</div></div>'; return; 
             }
             
             // PRIVATE GALLERY: Only show photos belonging to current body role
-            db.collection('entries')
+            _galleryUnsub = db.collection('entries')
                 .where('coupleId', '==', currentUser.coupleId)
                 .where('role', '==', currentViewRole.toLowerCase())
                 .onSnapshot(snap => {
@@ -994,7 +1028,7 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
                         frag.appendChild(div);
                     });
                     g.appendChild(frag);
-                });
+                }, err => console.warn('Gallery listener:', err));
         }
         if(name === 'settings' && currentUser) { 
             document.getElementById('settings-username').innerHTML = escapeHTML(currentUser.username) + ' <i class="fas fa-pen" style="font-size:10px; color:var(--text-muted); margin-left:4px;"></i>';
@@ -1007,6 +1041,7 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
 
     function openEntry(id) {
         db.collection('entries').doc(id).get().then(doc => {
+            if (!doc.exists) return showToast('Entry not found', 'error');
             const e = doc.data(); openEntryId = id;
 
             // Hero image
@@ -1080,9 +1115,26 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
             a.onended = () => { icon.className = 'fas fa-play'; btn.classList.remove('playing'); if(wave) wave.classList.remove('playing'); };
         }
     }
+    function _resetMiniPlayerDock(mp) {
+        if (!mp) mp = document.getElementById('mini-player');
+        if (!mp) return;
+        if (_mpPopTimer) { clearTimeout(_mpPopTimer); _mpPopTimer = null; }
+        mp.classList.remove('floating-mode', 'floating-pop');
+        mp.style.left = '';
+        mp.style.top = '';
+        mp.style.bottom = '';
+        mp.style.right = '';
+        mp.style.transform = '';
+        mp.style.transition = '';
+    }
+
     function closeMiniPlayer() {
         if(window.ytPlayer && typeof ytPlayer.stopVideo === 'function') { try { ytPlayer.stopVideo(); } catch(e){} }
-        const mp = document.getElementById('mini-player'); if(mp) mp.classList.remove('active');
+        const mp = document.getElementById('mini-player');
+        if (mp) {
+            mp.classList.remove('active');
+            _resetMiniPlayerDock(mp);
+        }
         document.body.classList.remove('mini-player-visible');
         const miniIcon = document.getElementById('mini-play-icon'); if(miniIcon) miniIcon.className = 'fas fa-play';
     }
@@ -1106,6 +1158,9 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
         }
     }
     function logout() { 
+        if (_userProfileUnsub) { _userProfileUnsub(); _userProfileUnsub = null; }
+        if (_entriesUnsub) { _entriesUnsub(); _entriesUnsub = null; }
+        if (_galleryUnsub) { _galleryUnsub(); _galleryUnsub = null; }
         currentUser = null;
         localStorage.removeItem('likedSongs');
         localStorage.removeItem('recentlyPlayed');
@@ -1223,15 +1278,11 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
     document.addEventListener('DOMContentLoaded', initMPDrag);
 
     function handleMiniPlayerClick(e) {
-        if (hasDraggedMP) return; // Prevent click trigger immediately after drag
+        if (hasDraggedMP) { hasDraggedMP = false; return; } // Prevent click trigger immediately after drag
         const mp = document.getElementById('mini-player');
         if (mp.classList.contains('floating-mode')) {
-            // Restore from floating PiP
-            mp.classList.remove('floating-mode');
-            mp.style.left = '';
-            mp.style.top = '';
-            mp.style.bottom = '';
-            mp.style.right = '';
+            // Restore cleanly to full docked width on mobile & island on desktop
+            _resetMiniPlayerDock(mp);
         } else {
             // Pop up options menu
             openMPOptions();
@@ -1251,10 +1302,19 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
     function hideMiniPlayerToBox() {
         closeMPOptions();
         const mp = document.getElementById('mini-player');
-        mp.classList.add('floating-mode');
-        // iOS pop animation effect
-        mp.style.transform = 'scale(1.1)';
-        setTimeout(() => mp.style.transform = 'scale(1)', 150);
+        if (!mp) return;
+        if (_mpPopTimer) { clearTimeout(_mpPopTimer); _mpPopTimer = null; }
+        mp.style.left = '';
+        mp.style.top = '';
+        mp.style.bottom = '';
+        mp.style.right = '';
+        mp.style.transform = '';
+        mp.style.transition = '';
+        mp.classList.add('floating-mode', 'floating-pop');
+        _mpPopTimer = setTimeout(() => {
+            mp.classList.remove('floating-pop');
+            _mpPopTimer = null;
+        }, 300);
         showToast('Running in background. Tap floating icon to restore.', 'info', 2000);
     }
     
@@ -3189,7 +3249,10 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
 
     function _tutEnsureDemoMusic() {
         const mini = document.getElementById('mini-player');
-        if (mini) mini.classList.remove('hidden');
+        if (mini) {
+            mini.classList.remove('hidden');
+            _resetMiniPlayerDock(mini);
+        }
         if (currentSong) {
             if (mini) mini.classList.add('active');
             document.body.classList.add('mini-player-visible');
@@ -3414,7 +3477,7 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
         if (currentTutType === 'auth') {
             localStorage.setItem('authTutorialDone', 'true');
         } else {
-            localStorage.setItem('mainTutorialDone', 'true');
+            localStorage.setItem(getMainTutKey(), 'true');
             if (typeof closeFullPlayer === 'function') closeFullPlayer();
             if (typeof activateWinterExperience === 'function') activateWinterExperience();
             if (currentUser && typeof switchTab === 'function') switchTab('entries');
@@ -4168,7 +4231,7 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
         if (!src) return;
         var a = document.createElement('a');
         a.href = src; a.download = 'musubi_photo_' + Date.now() + '.jpg';
-        a.target = '_blank'; a.rel = 'noopener';
+        if (!src.startsWith('data:')) { a.target = '_blank'; a.rel = 'noopener'; }
         document.body.appendChild(a); a.click(); document.body.removeChild(a);
     }
     // Swipe support for lightbox
@@ -4502,7 +4565,7 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
     // Override save to handle editing
     const origSaveEntry = saveEntry;
     saveEntry = function() {
-        if (editingEntryId) {
+        if (editingEntryId && !isGalleryMode) {
             const t = document.getElementById('entry-title').value;
             const c = document.getElementById('entry-content').value;
             if (!t && !c) return showToast("Add some content!", "warning");
@@ -4557,6 +4620,7 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
         editBtn.onclick = function() {
             if (!openEntryId) return;
             db.collection('entries').doc(openEntryId).get().then(doc => {
+                if (!doc.exists) return showToast('Entry not found', 'error');
                 const e = doc.data();
                 editEntry(openEntryId, e.title, e.content, e.mood);
             });

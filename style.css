@@ -1159,12 +1159,23 @@
 
         /* Floating Box Mode (iOS dynamic feel) */
         .mini-player.floating-mode {
-            position: fixed !important; bottom: 80px; right: 20px;
+            position: fixed !important; bottom: 80px; right: 20px; left: auto; top: auto;
             width: 60px !important; height: 60px !important; border-radius: 30px !important; padding: 0 !important;
             display: flex !important; justify-content: center !important; align-items: center !important;
             box-shadow: 0 12px 35px rgba(0,0,0,0.3) !important; border: none !important;
             background: transparent !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+            overflow: hidden !important;
+            transform: none;
+            transform-origin: center center;
             z-index: 8000 !important;
+        }
+        @keyframes mpFloatPop {
+            0% { transform: scale(0.86); }
+            60% { transform: scale(1.1); }
+            100% { transform: scale(1); }
+        }
+        .mini-player.floating-mode.floating-pop {
+            animation: mpFloatPop 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
         }
         .mini-player.floating-mode .mini-player-info,
         .mini-player.floating-mode .mini-player-controls,
