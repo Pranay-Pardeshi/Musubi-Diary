@@ -869,7 +869,7 @@ const firebaseConfig = {
         const searchInput = document.getElementById('entry-search');
         if (!currentUser || !currentUser.coupleId) { 
             document.getElementById('pair-badge').classList.remove('active');
-            list.innerHTML = '<div style="padding:40px; text-align:center; color:var(--text-sub);">Connect with your partner in Settings.</div>'; return; 
+            list.innerHTML = '<div class="empty-state"><div class="empty-state-icon"><i class="fas fa-link"></i></div><div class="empty-state-title">Not Connected</div><div class="empty-state-desc">Connect with your partner in Settings to view and share diary memories.</div><button class="empty-state-action" onclick="switchTab(\'settings\')"><i class="fas fa-gear" style="margin-right:6px;"></i>Go to Settings</button></div>'; return; 
         }
         checkPartnerLinked();
         db.collection('entries').where('coupleId', '==', currentUser.coupleId).where('role', '==', currentViewRole.toLowerCase()).orderBy('timestamp', 'desc').limit(20).onSnapshot(snap => {

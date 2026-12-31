@@ -251,19 +251,19 @@
             .entry-img-attached { max-height: 320px; }
 
             /* --- Desktop Gallery --- */
-            #view-gallery { padding: 24px 32px; max-width: 800px; margin: 0 auto; width: 100%; }
+            #view-gallery { padding: 24px 32px; max-width: none; width: 100%; }
             .gallery-grid { grid-template-columns: repeat(4, 1fr); gap: 10px; max-width: 800px; margin: 0 auto; width: 100%; }
             .gallery-add-btn { max-width: 400px; margin: 0 auto 20px; }
 
             /* --- Desktop Calendar --- */
-            #view-calendar { padding: 30px 40px; max-width: 800px; margin: 0 auto; width: 100%; overflow-x: hidden; }
-            .calendar-card { max-width: 550px; margin: 0 auto; }
+            #view-calendar { padding: 30px 40px; max-width: none; width: 100%; overflow-x: hidden; }
+            #view-calendar .calendar-card { width: 100%; max-width: 550px; margin: 0 auto; }
             .cal-grid { max-width: 500px; margin: 0 auto; }
             .cal-cell { font-size: 14px; }
             .calendar-paper { width: 340px; height: 440px; }
 
             /* --- Desktop Settings --- */
-            #view-settings { padding: 35px 24px; max-width: 800px; margin: 0 auto; width: 100%; }
+            #view-settings { padding: 35px 24px; max-width: none; width: 100%; }
             .pfp-container { width: 110px; height: 110px; }
             .settings-item { font-size: 15px; padding: 15px 0; }
             .settings-item:hover { background: var(--theme-light); margin: 0 -10px; padding: 15px 10px; border-radius: var(--r-s); }
@@ -367,7 +367,7 @@
             .entry-reader-audio { margin: 0 40px 24px; }
 
             /* --- Desktop Diary Editor --- */
-            #view-diary { max-width: 700px; margin: 0 auto; width: 100%; padding: 30px 40px !important; }
+            #view-diary { max-width: none; width: 100%; padding: 30px 40px !important; }
             #view-diary .auth-input { font-size: 16px; }
             #view-diary textarea.auth-input { min-height: 250px; }
         }
@@ -380,8 +380,8 @@
             .bar-icon { font-size: 22px; padding: 16px 0; }
             .entry-list { max-width: 800px; }
             .gallery-grid { grid-template-columns: repeat(4, 1fr); gap: 12px; max-width: 800px; }
-            #view-gallery { padding: 30px 24px; max-width: 800px; }
-            #view-settings { max-width: 800px; padding: 40px 24px; }
+            #view-gallery { padding: 30px 24px; max-width: none; width: 100%; }
+            #view-settings { max-width: none; width: 100%; padding: 40px 24px; }
             .music-content { max-width: 800px; }
             .music-card { min-width: 180px; }
             .music-card-img { width: 180px; height: 180px; }
@@ -392,9 +392,9 @@
             .entry-reader-title { font-size: 30px; padding: 24px 50px 14px; }
             .entry-reader-body { padding: 0 50px 50px; font-size: 18px; }
             .entry-reader-meta { padding: 28px 50px 0; }
-            #view-calendar { max-width: 800px; padding: 40px; }
+            #view-calendar { max-width: none; width: 100%; padding: 40px; }
             .cal-grid { max-width: 600px; }
-            #view-diary { max-width: 800px; }
+            #view-diary { max-width: none; width: 100%; }
             .modal-overlay { left: 80px; width: calc(100% - 80px); }
             #auth-overlay { left: 80px; width: calc(100% - 80px); }
             #loading-screen { left: 80px; width: calc(100% - 80px); }
@@ -964,6 +964,7 @@
             border: 1px solid var(--border-color);
         }
         .gallery-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+        .gallery-grid .empty-state { grid-column: 1 / -1; width: 100%; max-width: 420px; margin: 24px auto; }
         .gallery-item { 
             aspect-ratio: 1; background: var(--border-color); border-radius: 4px; 
             overflow: hidden; cursor: pointer; position: relative;
@@ -1868,18 +1869,43 @@
         @media (min-width: 1024px) {
             .entry-search-wrap { padding: 14px 0 6px 0; max-width: 800px; margin: 0 auto; width: 100%; }
             .entry-search-bar { max-width: 800px; margin: 0 auto; width: 100%; }
-            .music-header { padding: 14px max(24px, calc((100% - 800px) / 2)); gap: 10px; }
+            #view-calendar, #view-gallery, #view-diary, #view-settings { max-width: none; width: 100%; }
+            #view-calendar .calendar-card { width: 100%; max-width: 550px; margin: 0 auto; }
+            #view-calendar > div:not(.calendar-card) { width: 100%; max-width: 800px; margin: 20px auto 0; }
+            #view-gallery .gallery-header { max-width: 800px; margin: 0 auto 14px; width: 100%; }
+            #view-gallery .gallery-grid { max-width: 800px; margin: 0 auto; width: 100%; }
+            #view-diary > *, #view-settings > * { max-width: 800px; margin-left: auto; margin-right: auto; width: 100%; }
+            .music-header { max-width: 800px; margin: 0 auto; width: 100%; padding: 14px 24px; gap: 10px; }
+            .music-sub { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border-color) transparent; }
+            .music-sub::-webkit-scrollbar { width: 6px; }
+            .music-sub::-webkit-scrollbar-track { background: transparent; }
+            .music-sub::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 3px; }
+            .music-content { overflow: visible; flex: none; max-width: 800px; margin: 0 auto; width: 100%; padding: 0 24px 24px; }
+            #music-playlist-detail > div:first-child { max-width: 800px; margin: 0 auto; width: 100%; padding: 14px 24px !important; }
             .music-search-bar { max-width: 752px; width: calc(100% - 48px); margin: 20px auto; padding: 12px 20px; }
-            body.mini-player-visible .view-section { padding-bottom: 112px; }
-            body.mini-player-visible #view-settings { padding-bottom: 112px; }
+            body.mini-player-visible .view-section,
+            body.mini-player-visible #view-settings,
+            body.mini-player-visible #view-diary,
+            body.mini-player-visible #view-gallery,
+            body.mini-player-visible #view-calendar,
+            body.mini-player-visible .music-content { padding-bottom: 120px !important; }
             body.now-listening-visible .view-section,
             body.now-listening-visible #view-settings { padding-bottom: 100px; }
         }
         @media (max-width: 1023px) {
             .view-section { padding-bottom: 72px; }
             body.mini-player-visible .view-section,
-            body.now-listening-visible .view-section { padding-bottom: 148px; }
-            body.mini-player-visible.now-listening-visible .view-section { padding-bottom: 198px; }
+            body.mini-player-visible #view-settings,
+            body.mini-player-visible #view-diary,
+            body.mini-player-visible #view-gallery,
+            body.mini-player-visible #view-calendar,
+            body.mini-player-visible .music-content,
+            body.now-listening-visible .view-section { padding-bottom: 148px !important; }
+            body.mini-player-visible.now-listening-visible .view-section,
+            body.mini-player-visible.now-listening-visible #view-settings,
+            body.mini-player-visible.now-listening-visible #view-diary,
+            body.mini-player-visible.now-listening-visible #view-gallery,
+            body.mini-player-visible.now-listening-visible .music-content { padding-bottom: 198px !important; }
             .bottom-bar {
                 position: fixed !important; bottom: 0; left: 50%; transform: translateX(-50%);
                 width: 100%; max-width: 480px; z-index: 8000;
@@ -1910,6 +1936,12 @@
             .mini-player:not(.floating-mode) { position: relative !important; bottom: auto; left: auto; transform: none; max-width: 100%; padding: 4px 8px; gap: 6px; }
             .mini-player-close { padding: 4px; font-size: 12px; }
             .now-listening { width: auto; left: 56px; bottom: 8px; transform: none; max-width: 240px; }
+            body.mini-player-visible .view-section,
+            body.mini-player-visible #view-settings,
+            body.mini-player-visible #view-diary,
+            body.mini-player-visible #view-gallery,
+            body.mini-player-visible #view-calendar,
+            body.mini-player-visible .music-content { padding-bottom: 96px !important; }
         }
         .entry-search-bar:focus-within { border-color: var(--theme-color); }
         .entry-search-bar i { color: var(--text-muted); margin-right: 8px; }
