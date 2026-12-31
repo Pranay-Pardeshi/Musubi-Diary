@@ -52,7 +52,8 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
 
     let entryImageData = null, entryAudioData = null, currentMood = 'sun', currentEntries = [], openEntryId = null, mediaRecorder, audioChunks = [], isRecording = false, currentPin = "", isGalleryMode = false;
     let entrySongData = null, recordingTimerInterval = null, recordingSeconds = 0, audioAnalyser = null, audioContext = null, recordingStream = null;
-    let _entriesUnsub = null, _galleryUnsub = null, _userProfileUnsub = null, _mpPopTimer = null;
+    let _entriesUnsub = null, _galleryUnsub = null, _userProfileUnsub = null, _partnerLinkUnsub = null, _partnerPlayingUnsub = null, _mpPopTimer = null;
+    let _lastSyncedCoupleId = undefined, _lastSyncedViewRole = undefined, _isApplyingInvite = false;
     function getMainTutKey() {
         return (currentUser && currentUser.uid) ? ('mainTutorialDone_' + currentUser.uid) : 'mainTutorialDone';
     }
@@ -333,7 +334,7 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
                             }
                         }
                     });
-                });
+                }).catch(err => console.warn('Calendar load warning:', err));
         }
     }
 
@@ -509,8 +510,10 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
         if(!e || !p || !u) return showToast("Fill all fields", "warning");
         if(p.length < 6) return showToast("Password must be at least 6 characters", "warning");
         const params = new URLSearchParams(window.location.search);
-        const inviteCode = params.get('invite');
-        const inviteRole = params.get('role') || selectedRole;
+        const pendingInv = _getPendingInvite();
+        const inviteCode = (params.get('invite') || pendingInv.code || '').trim().toUpperCase();
+        const inviteRole = (params.get('role') || pendingInv.role || selectedRole || 'taki').toLowerCase();
+        if (inviteCode && inviteCode.length === 6) _savePendingInvite(inviteCode, inviteRole);
         if (sb) { sb.innerText = "SIGNING UP..."; sb.disabled = true; }
         const resetSignUpBtn = () => { if (sb) { sb.innerText = "SIGN UP"; sb.disabled = false; } };
         auth.createUserWithEmailAndPassword(e, p).then(cred => {
@@ -522,25 +525,16 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
             const userData = { 
                 username: u, 
                 email: e, 
-                role: inviteCode ? inviteRole : selectedRole, 
+                role: (inviteCode && inviteCode.length === 6) ? inviteRole : selectedRole, 
                 uid: cred.user.uid, 
-                coupleId: inviteCode || null,
-                pairTimestamp: inviteCode ? Date.now() : null
+                coupleId: null,
+                pairTimestamp: null
             };
             // Set flag BEFORE Firestore write so onSnapshot picks it up immediately
             sessionStorage.setItem('justSignedUp', 'true');
             db.collection('users').doc(cred.user.uid).set(userData).then(() => {
                 window._pendingSignupUid = null;
                 resetSignUpBtn();
-                if (inviteCode) {
-                    db.collection('users').where('coupleId', '==', inviteCode).limit(1).get().then(snap => {
-                        if (!snap.empty && snap.docs[0].data().pairTimestamp) {
-                            db.collection('users').doc(cred.user.uid).update({ pairTimestamp: snap.docs[0].data().pairTimestamp });
-                        }
-                    });
-                    showToast('Linked with partner! ✨', 'success');
-                }
-                window.history.replaceState({}, document.title, window.location.pathname);
             }).catch(err => {
                 window._pendingSignupUid = null;
                 sessionStorage.removeItem('justSignedUp');
@@ -560,48 +554,31 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
         auth.signInWithPopup(provider).then(result => {
             const user = result.user;
             db.collection('users').doc(user.uid).get().then(doc => {
+                const params = new URLSearchParams(window.location.search);
+                const pendingInv = _getPendingInvite();
+                const inviteCode = (params.get('invite') || pendingInv.code || '').trim().toUpperCase();
+                const inviteRole = (params.get('role') || pendingInv.role || selectedRole || 'taki').toLowerCase();
+                if (inviteCode && inviteCode.length === 6) _savePendingInvite(inviteCode, inviteRole);
+
                 if (!doc.exists) {
-                    // New user — check for invite link params
-                    const params = new URLSearchParams(window.location.search);
-                    const inviteRole = params.get('role') || selectedRole;
-                    const inviteCode = params.get('invite');
+                    // New user — let applyPendingInviteIfAny() link invite cleanly once profile snapshot loads
                     const userData = {
                         username: user.displayName || 'User',
                         email: user.email,
                         pfp: user.photoURL || null,
-                        role: inviteRole,
+                        role: (inviteCode && inviteCode.length === 6) ? inviteRole : selectedRole,
                         uid: user.uid,
-                        coupleId: inviteCode || null,
-                        pairTimestamp: inviteCode ? Date.now() : null
+                        coupleId: null,
+                        pairTimestamp: null
                     };
-                    // Set flag BEFORE Firestore write so onSnapshot picks it up immediately
                     sessionStorage.setItem('justSignedUp', 'true');
-                    db.collection('users').doc(user.uid).set(userData).then(() => {
-                        if (inviteCode) {
-                            // Sync pairTimestamp with generator
-                            db.collection('users').where('coupleId', '==', inviteCode).limit(1).get().then(snap => {
-                                if (!snap.empty) {
-                                    const genData = snap.docs[0].data();
-                                    if (genData.pairTimestamp) {
-                                        db.collection('users').doc(user.uid).update({ pairTimestamp: genData.pairTimestamp });
-                                    }
-                                }
-                            });
-                            showToast('Linked with partner! ✨', 'success');
-                        }
-                        // Clear URL params
-                        window.history.replaceState({}, document.title, window.location.pathname);
+                    db.collection('users').doc(user.uid).set(userData).catch(err => {
+                        sessionStorage.removeItem('justSignedUp');
+                        showToast("Google profile sync failed: " + (err.message || err.code), "error");
                     });
-                } else {
-                    // Existing user — check if URL has invite code to re-pair
-                    const params = new URLSearchParams(window.location.search);
-                    const inviteCode = params.get('invite');
-                    if (inviteCode && !doc.data().coupleId) {
-                        db.collection('users').doc(user.uid).update({ coupleId: inviteCode, pairTimestamp: Date.now() });
-                        showToast('Linked with partner! ✨', 'success');
-                    }
-                    window.history.replaceState({}, document.title, window.location.pathname);
                 }
+            }).catch(err => {
+                showToast("Account check failed: " + (err.message || err.code), "error");
             });
         }).catch(err => {
             if (err.code !== 'auth/popup-closed-by-user') showToast(err.message, 'error');
@@ -641,14 +618,24 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
                         switchTab('entries');
                     }
 
-                    // Update UI state based on potentially new data (like coupleId)
+                    // Update UI state based on potentially new data (like coupleId / role)
+                    const prevCouple = _lastSyncedCoupleId;
+                    const prevRole = _lastSyncedViewRole;
                     checkSwap(); 
-                    renderCalendar();
                     renderConnectionUI(); 
                     checkVerificationStatus();
                     updateDiaryDate();
                     initNotificationSystem();
                     initDraftAutoSave();
+
+                    if (prevCouple !== currentUser.coupleId || prevRole !== currentViewRole) {
+                        _lastSyncedCoupleId = currentUser.coupleId || null;
+                        _lastSyncedViewRole = currentViewRole;
+                        _refreshPairedExperience();
+                    }
+
+                    // Handle pending invite link (?invite=...) whether new user, existing login, or already signed in
+                    applyPendingInviteIfAny();
                     
                     const introSeenKey = 'musubi_intro_seen_' + user.uid;
                     const introOverlay = document.getElementById('cinematic-overlay');
@@ -705,6 +692,10 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
                 }
             }, err => {
                 console.error("Profile Sync Error:", err);
+                const errText = (err && (err.code === 'not-found' || (err.message && err.message.includes('does not exist'))))
+                    ? "Cloud Firestore database is not created yet on this Firebase project."
+                    : ("Database sync error: " + ((err && (err.message || err.code)) || 'Check Firestore rules'));
+                showToast(errText, "error", 6000);
                 l.style.display = 'none'; a.style.display = 'flex';
                 document.getElementById('app-container').classList.add('auth-visible');
             });
@@ -725,41 +716,238 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
     });
 
     // --- PAIRING ---
+    function _savePendingInvite(code, role) {
+        if (!code) return;
+        sessionStorage.setItem('musubi_pending_invite_code', String(code).trim().toUpperCase());
+        if (role) sessionStorage.setItem('musubi_pending_invite_role', String(role).trim().toLowerCase());
+    }
+    function _getPendingInvite() {
+        const params = new URLSearchParams(window.location.search);
+        const urlCode = params.get('invite');
+        const urlRole = params.get('role');
+        if (urlCode) _savePendingInvite(urlCode, urlRole);
+        return {
+            code: (sessionStorage.getItem('musubi_pending_invite_code') || '').trim().toUpperCase(),
+            role: (sessionStorage.getItem('musubi_pending_invite_role') || '').trim().toLowerCase()
+        };
+    }
+    function _clearPendingInvite() {
+        sessionStorage.removeItem('musubi_pending_invite_code');
+        sessionStorage.removeItem('musubi_pending_invite_role');
+        if (window.location.search.includes('invite=')) {
+            window.history.replaceState({}, document.title, window.location.pathname);
+        }
+    }
+
+    async function _lookupInviteInfo(code) {
+        // 1. Try querying users collection for this coupleId (works when rules allow reading paired users)
+        try {
+            const snap = await db.collection('users').where('coupleId', '==', code).get();
+            if (!snap.empty) {
+                const docs = snap.docs.map(d => ({ uid: d.id, ...d.data() }));
+                const others = docs.filter(d => !currentUser || d.uid !== currentUser.uid);
+                const host = others[0] || docs[0];
+                return {
+                    accessible: true,
+                    exists: true,
+                    members: docs.map(d => d.uid),
+                    otherCount: others.length,
+                    pairTimestamp: host.pairTimestamp || null,
+                    partnerRole: host.role ? String(host.role).toLowerCase() : null
+                };
+            }
+        } catch (err) {
+            console.warn('Partner lookup in users restricted/failed, trying shared pair metadata:', err.code || err.message);
+            // Fallback to shared music_data pair metadata doc if users cross-read is restricted by security rules
+            try {
+                const pairDoc = await db.collection('music_data').doc(code + '_pair').get();
+                if (pairDoc.exists) {
+                    const p = pairDoc.data() || {};
+                    return {
+                        accessible: true,
+                        exists: true,
+                        members: [p.hostUid, p.guestUid].filter(Boolean),
+                        otherCount: p.hostUid && (!currentUser || p.hostUid !== currentUser.uid) ? 1 : 0,
+                        pairTimestamp: p.pairTimestamp || null,
+                        partnerRole: p.hostRole ? String(p.hostRole).toLowerCase() : null
+                    };
+                }
+            } catch (e2) {}
+            return { accessible: false, exists: true, members: [], otherCount: 0, pairTimestamp: null, partnerRole: null };
+        }
+
+        // Also check shared music_data pair metadata doc in case partner metadata was stored there
+        try {
+            const pairDoc = await db.collection('music_data').doc(code + '_pair').get();
+            if (pairDoc.exists) {
+                const p = pairDoc.data() || {};
+                return {
+                    accessible: true,
+                    exists: true,
+                    members: [p.hostUid, p.guestUid].filter(Boolean),
+                    otherCount: p.hostUid && (!currentUser || p.hostUid !== currentUser.uid) ? 1 : 0,
+                    pairTimestamp: p.pairTimestamp || null,
+                    partnerRole: p.hostRole ? String(p.hostRole).toLowerCase() : null
+                };
+            }
+        } catch (e3) {}
+
+        return { accessible: true, exists: false, members: [], otherCount: 0, pairTimestamp: null, partnerRole: null };
+    }
+
+    function _refreshPairedExperience() {
+        checkSwap();
+        renderConnectionUI();
+        loadEntries();
+        renderCalendar();
+        loadPlaylists();
+        loadSongNotes();
+        listenPartnerPlaying();
+        listenForPartnerNotifications();
+        if (typeof updateStats === 'function') updateStats();
+        const galleryView = document.getElementById('view-gallery');
+        if (galleryView && galleryView.classList.contains('active') && typeof switchTab === 'function') {
+            switchTab('gallery');
+        }
+    }
+
+    async function _linkUserToCoupleCode(code, preferredRole, silentPopup = false) {
+        if (!currentUser || !currentUser.uid) return false;
+        const cleanCode = String(code || '').trim().toUpperCase();
+        if (cleanCode.length !== 6) {
+            showToast("Enter 6-character code", "warning");
+            return false;
+        }
+
+        const info = await _lookupInviteInfo(cleanCode);
+        if (info.accessible && !info.exists) {
+            showToast("Invite code not found. Double-check the 6-character code with your partner.", "warning", 4000);
+            return false;
+        }
+
+        const otherMembers = (info.members || []).filter(uid => uid !== currentUser.uid);
+        if (otherMembers.length >= 2) {
+            showToast("This invite code is already connected between 2 partners.", "error", 4000);
+            return false;
+        }
+
+        const pairTime = info.pairTimestamp || Date.now();
+        let resolvedRole = (currentUser.role || selectedRole || 'taki').toLowerCase();
+        if (preferredRole && (preferredRole === 'taki' || preferredRole === 'mitsuha')) {
+            resolvedRole = preferredRole;
+        }
+        // Automatically assign complementary role so both partners never get stuck on the same role
+        if (info.partnerRole && (info.partnerRole === 'taki' || info.partnerRole === 'mitsuha') && otherMembers.length > 0) {
+            resolvedRole = (info.partnerRole === 'taki') ? 'mitsuha' : 'taki';
+        }
+
+        await db.collection('users').doc(currentUser.uid).update({
+            coupleId: cleanCode,
+            pairTimestamp: pairTime,
+            role: resolvedRole
+        });
+
+        // Best-effort shared pair record so pairTimestamp/roles stay discoverable even if users cross-read is restricted
+        db.collection('music_data').doc(cleanCode + '_pair').set({
+            coupleId: cleanCode,
+            pairTimestamp: pairTime,
+            guestUid: currentUser.uid,
+            guestRole: resolvedRole,
+            updatedAt: Date.now()
+        }, { merge: true }).catch(() => {});
+
+        currentUser.coupleId = cleanCode;
+        currentUser.pairTimestamp = pairTime;
+        currentUser.role = resolvedRole;
+        _lastSyncedCoupleId = cleanCode;
+        _lastSyncedViewRole = null;
+        _refreshPairedExperience();
+
+        const roleLabel = resolvedRole === 'mitsuha' ? 'Mitsuha' : 'Taki';
+        if (silentPopup) {
+            showToast(`Connected as ${roleLabel}! Timeline synchronized ✨`, "success", 3500);
+        } else {
+            showPopup("Connected!", `Timeline synchronized! Your role is ${roleLabel}.`);
+        }
+        return true;
+    }
+
+    async function applyPendingInviteIfAny() {
+        if (!currentUser || !currentUser.uid || _isApplyingInvite) return;
+        const pending = _getPendingInvite();
+        if (!pending.code || pending.code.length !== 6) {
+            if (window.location.search.includes('invite=')) _clearPendingInvite();
+            return;
+        }
+        _isApplyingInvite = true;
+        try {
+            const inviteCode = pending.code;
+            const inviteRole = (pending.role === 'taki' || pending.role === 'mitsuha') ? pending.role : null;
+            _clearPendingInvite();
+
+            if (currentUser.coupleId === inviteCode) {
+                showToast("Already connected with your partner! ✨", "info");
+                return;
+            }
+            if (currentUser.coupleId && currentUser.coupleId !== inviteCode) {
+                const ok = confirm(`You are currently paired (${currentUser.coupleId}). Switch connection to invite code ${inviteCode}?`);
+                if (!ok) return;
+            }
+            await _linkUserToCoupleCode(inviteCode, inviteRole, true);
+        } catch (err) {
+            console.error('Invite apply error:', err);
+            showToast("Could not connect invite link: " + (err.message || err.code || 'Unknown error'), "error", 4500);
+        } finally {
+            _isApplyingInvite = false;
+        }
+    }
+
     function generateInviteCode() {
+        if (!currentUser || !currentUser.uid) return showToast("Please sign in first", "error");
         const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let code = '';
         for (let i = 0; i < 6; i++) code += c.charAt(Math.floor(Math.random() * c.length));
         const now = Date.now();
+        const btn = document.querySelector('#connect-section .auth-btn');
+        if (btn) { btn.disabled = true; btn.innerText = 'GENERATING...'; }
         db.collection('users').doc(currentUser.uid).update({ 
             coupleId: code,
             pairTimestamp: now 
         }).then(() => { 
+            db.collection('music_data').doc(code + '_pair').set({
+                coupleId: code,
+                pairTimestamp: now,
+                hostUid: currentUser.uid,
+                hostRole: (currentUser.role || 'taki').toLowerCase(),
+                updatedAt: now
+            }, { merge: true }).catch(() => {});
             currentUser.coupleId = code; 
             currentUser.pairTimestamp = now;
-            renderConnectionUI(); 
-            showPopup("Code Generated", "Share it with your partner."); 
+            _lastSyncedCoupleId = code;
+            _refreshPairedExperience();
+            showPopup("Code Generated", "Share the 6-character code or invite link with your partner."); 
+        }).catch(err => {
+            if (btn) { btn.disabled = false; btn.innerText = 'INVITE PARTNER'; }
+            showToast("Failed to generate code: " + (err.message || err.code || 'Permission error'), "error", 4500);
         });
     }
-    async function connectPartner() {
-        const c = document.getElementById('partner-code-input').value.trim().toUpperCase();
-        if (c.length !== 6) return showToast("Enter 6-character code", "warning");
-        
-        // Find the generator to sync timelines
-        const generatorSnap = await db.collection('users').where('coupleId', '==', c).limit(1).get();
-        let pairTime = Date.now();
-        if (!generatorSnap.empty) {
-            pairTime = generatorSnap.docs[0].data().pairTimestamp || pairTime;
-        }
 
-        db.collection('users').doc(currentUser.uid).update({ 
-            coupleId: c,
-            pairTimestamp: pairTime
-        }).then(() => { 
-            currentUser.coupleId = c; 
-            currentUser.pairTimestamp = pairTime;
-            renderConnectionUI(); 
-            showPopup("Connected!", "Timeline synchronized."); 
-            loadEntries(); 
-        });
+    async function connectPartner() {
+        if (!currentUser || !currentUser.uid) return showToast("Please sign in first", "error");
+        const inputEl = document.getElementById('partner-code-input');
+        const c = inputEl ? inputEl.value.trim().toUpperCase() : '';
+        if (c.length !== 6) return showToast("Enter 6-character code", "warning");
+
+        const joinBtn = document.querySelector('#connect-section .auth-btn.secondary');
+        if (joinBtn) { joinBtn.disabled = true; joinBtn.innerText = 'JOINING...'; }
+        try {
+            await _linkUserToCoupleCode(c, null, false);
+        } catch (err) {
+            console.error('connectPartner error:', err);
+            showToast("Failed to connect: " + (err.message || err.code || 'Check internet / Firestore rules'), "error", 4500);
+        } finally {
+            const btnNow = document.querySelector('#connect-section .auth-btn.secondary');
+            if (btnNow) { btnNow.disabled = false; btnNow.innerText = 'JOIN'; }
+        }
     }
 
     function renderConnectionUI() {
@@ -771,7 +959,7 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
                 <p style="font-size:14px; color:var(--text-sub); margin-bottom:15px;">Connect with your partner.</p>
                 <button class="auth-btn" style="margin-bottom:15px;" onclick="generateInviteCode()">INVITE PARTNER</button>
                 <div style="display:flex; gap:10px;">
-                    <input type="text" id="partner-code-input" class="auth-input" placeholder="Code" style="margin-bottom:0; text-transform:uppercase;">
+                    <input type="text" id="partner-code-input" class="auth-input" placeholder="Code" style="margin-bottom:0; text-transform:uppercase; flex:1; min-width:0;">
                     <button class="auth-btn secondary" style="width:auto; padding:0 20px;" onclick="connectPartner()">JOIN</button>
                 </div>`;
         } else {
@@ -809,11 +997,16 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
     }
 
     function checkPartnerLinked() {
-        if (!currentUser || !currentUser.coupleId) return;
-        db.collection('users').where('coupleId', '==', currentUser.coupleId).get().then(snap => {
+        if (_partnerLinkUnsub) { _partnerLinkUnsub(); _partnerLinkUnsub = null; }
+        const badge = document.getElementById('pair-badge');
+        const statusEl = document.getElementById('pair-status-text');
+        if (!currentUser || !currentUser.coupleId) {
+            if (badge) badge.classList.remove('active');
+            return;
+        }
+        const coupleCode = currentUser.coupleId;
+        _partnerLinkUnsub = db.collection('users').where('coupleId', '==', coupleCode).onSnapshot(snap => {
             const count = snap.size;
-            const statusEl = document.getElementById('pair-status-text');
-            const badge = document.getElementById('pair-badge');
             if (count >= 2) {
                 if (badge) badge.classList.add('active');
                 if (statusEl) { statusEl.innerText = '✨ Partner linked! Timeline synced.'; statusEl.style.color = 'var(--success)'; }
@@ -821,6 +1014,21 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
                 if (badge) badge.classList.remove('active');
                 if (statusEl) { statusEl.innerText = '⏳ Waiting for partner to join...'; statusEl.style.color = 'var(--warning)'; }
             }
+        }, err => {
+            console.warn('Partner link listener fallback:', err.code || err.message);
+            // Fallback when Firestore rules restrict reading other user docs: check shared pair doc
+            db.collection('music_data').doc(coupleCode + '_pair').get().then(doc => {
+                const p = doc.exists ? (doc.data() || {}) : {};
+                const hasBoth = Boolean(p.hostUid && p.guestUid && p.hostUid !== p.guestUid);
+                if (badge) badge.classList.toggle('active', hasBoth || Boolean(coupleCode));
+                if (statusEl) {
+                    statusEl.innerText = hasBoth ? '✨ Partner linked! Timeline synced.' : '🔗 Connection ID active — Waiting for partner or ready to sync';
+                    statusEl.style.color = hasBoth ? 'var(--success)' : 'var(--theme-color)';
+                }
+            }).catch(() => {
+                if (badge) badge.classList.add('active');
+                if (statusEl) { statusEl.innerText = '🔗 Connection ID active (' + coupleCode + ')'; statusEl.style.color = 'var(--theme-color)'; }
+            });
         });
     }
 
@@ -830,14 +1038,14 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
         
         let shouldSwap = false;
 
-        // LOGIC A: New "Connection-Based" Swap (Preferred)
+        // LOGIC A: New "Connection-Based" Swap (IST normalized across timezones)
         if (currentUser.coupleId && currentUser.pairTimestamp) {
-            const start = new Date(currentUser.pairTimestamp);
+            const start = new Date(new Date(currentUser.pairTimestamp).toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
             start.setHours(0,0,0,0);
             const now = new Date(ist);
             now.setHours(0,0,0,0);
             
-            const diffTime = Math.abs(now - start);
+            const diffTime = Math.max(0, now - start);
             const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
             
             shouldSwap = (diffDays % 2 !== 0);
@@ -929,12 +1137,15 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
             list.innerHTML = '<div class="empty-state"><div class="empty-state-icon"><i class="fas fa-link"></i></div><div class="empty-state-title">Not Connected</div><div class="empty-state-desc">Connect with your partner in Settings to view and share diary memories.</div><button class="empty-state-action" onclick="switchTab(\'settings\')"><i class="fas fa-gear" style="margin-right:6px;"></i>Go to Settings</button></div>'; return; 
         }
         checkPartnerLinked();
-        _entriesUnsub = db.collection('entries').where('coupleId', '==', currentUser.coupleId).where('role', '==', currentViewRole.toLowerCase()).orderBy('timestamp', 'desc').limit(20).onSnapshot(snap => {
+        // Query without orderBy('timestamp','desc') so a brand-new Firestore project works with zero manual composite indexes
+        _entriesUnsub = db.collection('entries').where('coupleId', '==', currentUser.coupleId).where('role', '==', currentViewRole.toLowerCase()).onSnapshot(snap => {
             currentEntries = [];
             snap.forEach(doc => {
                 const data = doc.data(); data.id = doc.id;
                 if (!data.isGalleryOnly) currentEntries.push(data);
             });
+            currentEntries.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+            if (currentEntries.length > 50) currentEntries = currentEntries.slice(0, 50);
             
             // If user is searching, update the filtered results, otherwise show full list
             if (searchInput && searchInput.value) {
@@ -952,7 +1163,10 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
                 list.appendChild(frag);
                 if(currentEntries.length === 0) list.innerHTML = '<div class="empty-state"><div class="empty-state-icon"><i class="fas fa-book-open"></i></div><div class="empty-state-title">No Entries Yet</div><div class="empty-state-desc">Your diary entries will appear here. Start writing your first memory!</div><button class="empty-state-action" onclick="switchTab(\'diary\')"><i class="fas fa-pen" style="margin-right:6px;"></i>Write First Entry</button></div>';
             }
-        }, err => console.warn('Entries listener:', err));
+        }, err => {
+            console.warn('Entries listener:', err);
+            list.innerHTML = '<div class="empty-state"><div class="empty-state-icon"><i class="fas fa-exclamation-triangle"></i></div><div class="empty-state-title">Could Not Load Entries</div><div class="empty-state-desc">Please check your connection or Firestore rules and try again.</div><button class="empty-state-action" onclick="loadEntries()"><i class="fas fa-rotate-right" style="margin-right:6px;"></i>Retry</button></div>';
+        });
     }
 
     // PULL REFRESH
@@ -1161,6 +1375,10 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
         if (_userProfileUnsub) { _userProfileUnsub(); _userProfileUnsub = null; }
         if (_entriesUnsub) { _entriesUnsub(); _entriesUnsub = null; }
         if (_galleryUnsub) { _galleryUnsub(); _galleryUnsub = null; }
+        if (_partnerLinkUnsub) { _partnerLinkUnsub(); _partnerLinkUnsub = null; }
+        if (_partnerPlayingUnsub) { _partnerPlayingUnsub(); _partnerPlayingUnsub = null; }
+        if (window._notifUnsubscribe) { window._notifUnsubscribe(); window._notifUnsubscribe = null; }
+        _lastSyncedCoupleId = undefined; _lastSyncedViewRole = undefined;
         currentUser = null;
         localStorage.removeItem('likedSongs');
         localStorage.removeItem('recentlyPlayed');
@@ -1336,7 +1554,15 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
         db.collection('users').doc(currentUser.uid).update({ coupleId: null, pairTimestamp: null }).then(() => {
             currentUser.coupleId = null;
             currentUser.pairTimestamp = null;
-            renderConnectionUI();
+            _lastSyncedCoupleId = null;
+            if (_partnerLinkUnsub) { _partnerLinkUnsub(); _partnerLinkUnsub = null; }
+            if (_partnerPlayingUnsub) { _partnerPlayingUnsub(); _partnerPlayingUnsub = null; }
+            if (window._notifUnsubscribe) { window._notifUnsubscribe(); window._notifUnsubscribe = null; }
+            const nlBar = document.getElementById('now-listening-bar');
+            if (nlBar) nlBar.classList.remove('active');
+            document.body.classList.remove('now-listening-visible');
+            if (typeof isSpectating !== 'undefined' && isSpectating && typeof exitSpectatorMode === 'function') exitSpectatorMode('Unpaired from partner');
+            _refreshPairedExperience();
             showPopup("Unpaired", "You've been disconnected from your partner. You can re-pair anytime.");
             // Update badge
             const badge = document.getElementById('pair-badge');
@@ -1471,8 +1697,30 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
     function closeModal() { document.getElementById('read-modal').style.display = 'none'; }
     function deleteCurrentEntry() { if(confirm("Delete this memory?") && openEntryId) db.collection('entries').doc(openEntryId).delete().then(() => { closeModal(); switchTab('entries'); }); }
 
+    let _lastIstDayKey = '';
     function updateStatusClockAndSwap() {
         const ist = getIST();
+        const dayKey = `${ist.getFullYear()}-${ist.getMonth()}-${ist.getDate()}`;
+        if (_lastIstDayKey && _lastIstDayKey !== dayKey) {
+            _lastIstDayKey = dayKey;
+            const sd = document.getElementById('status-date');
+            if (sd) sd.innerText = ist.toLocaleString('default', { month: 'short', day: 'numeric' });
+            const td = document.getElementById('tear-date');
+            if (td) td.innerText = ist.getDate();
+            const tm = document.getElementById('tear-month');
+            if (tm) tm.innerText = ist.toLocaleString('default', { month: 'long' }).toUpperCase();
+            const tday = document.getElementById('tear-day');
+            if (tday) tday.innerText = ist.toLocaleString('default', { weekday: 'long' });
+            if (typeof currentUser !== 'undefined' && currentUser && currentUser.coupleId) {
+                const prevRole = currentViewRole;
+                _refreshPairedExperience();
+                if (prevRole !== currentViewRole) {
+                    showToast(`Midnight swap! ✨ Switched to ${currentViewRole === 'mitsuha' ? 'Mitsuha' : 'Taki'}'s Diary`, 'info', 4000);
+                }
+            }
+        } else if (!_lastIstDayKey) {
+            _lastIstDayKey = dayKey;
+        }
         // Calculate next midnight IST
         const nextMidnight = new Date(ist);
         nextMidnight.setDate(nextMidnight.getDate() + 1);
@@ -2153,8 +2401,8 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
         const homeC = document.getElementById('home-playlists');
         let html = '';
         musicPlaylists.forEach(pl => {
-            const cover = pl.songs && pl.songs.length > 0 ? '<img src="'+pl.songs[0].thumbnail+'">' : '<i class="fas fa-music"></i>';
-            html += '<div class="playlist-card" onclick="openPlaylistDetail(\''+pl.id+'\')"><div class="playlist-cover">'+cover+'</div><div class="playlist-info"><div class="playlist-name">'+pl.name+'</div><div class="playlist-count">'+(pl.songs ? pl.songs.length : 0)+' songs</div></div><button onclick="event.stopPropagation();deletePlaylist(\''+pl.id+'\')" style="background:none;border:none;color:#FF3B30;font-size:14px;cursor:pointer;padding:8px;"><i class="fas fa-trash"></i></button></div>';
+            const cover = pl.songs && pl.songs.length > 0 ? '<img src="'+escapeHTML(pl.songs[0].thumbnail)+'">' : '<i class="fas fa-music"></i>';
+            html += '<div class="playlist-card" onclick="openPlaylistDetail(\''+pl.id+'\')"><div class="playlist-cover">'+cover+'</div><div class="playlist-info"><div class="playlist-name">'+escapeHTML(pl.name)+'</div><div class="playlist-count">'+(pl.songs ? pl.songs.length : 0)+' songs</div></div><button onclick="event.stopPropagation();deletePlaylist(\''+pl.id+'\')" style="background:none;border:none;color:#FF3B30;font-size:14px;cursor:pointer;padding:8px;"><i class="fas fa-trash"></i></button></div>';
         });
         if (musicPlaylists.length === 0) html = '<p style="color:var(--text-sub);font-size:12px;padding:8px;">No playlists yet. Create one!</p>';
         if (libC) libC.innerHTML = html;
@@ -2442,24 +2690,28 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
     // ===== INVITE LINK HANDLER =====
     function handleInviteLink() {
         const params = new URLSearchParams(window.location.search);
-        const inviteCode = params.get('invite');
-        const inviteRole = params.get('role');
-        if (inviteCode && inviteRole) {
-            // Pre-select the role
-            selectedRole = inviteRole;
-            setRole(inviteRole);
-            // Show a banner on auth screen
-            const authCard = document.querySelector('.auth-card');
-            if (authCard) {
+        const inviteCode = (params.get('invite') || '').trim().toUpperCase();
+        const inviteRole = (params.get('role') || '').trim().toLowerCase();
+        if (inviteCode && inviteCode.length === 6) {
+            _savePendingInvite(inviteCode, inviteRole);
+            if (inviteRole === 'taki' || inviteRole === 'mitsuha') {
+                selectedRole = inviteRole;
+                setRole(inviteRole);
+            }
+            // Show a banner on auth screen if not already added
+            const authForm = document.querySelector('.auth-card #auth-form');
+            if (authForm && !document.getElementById('invite-link-banner')) {
                 const banner = document.createElement('div');
+                banner.id = 'invite-link-banner';
                 banner.style.cssText = 'background:var(--theme-light);color:var(--theme-color);padding:10px 15px;font-size:12px;font-weight:600;border-radius:var(--r-s);margin-bottom:12px;text-align:center;';
                 banner.innerHTML = '<i class="fas fa-link" style="margin-right:6px;"></i>Invite received! Sign in to connect with your partner.';
-                authCard.querySelector('#auth-form').prepend(banner);
-                // Hide role selector since role is auto-assigned
-                const roleSelector = authCard.querySelector('.role-selector');
-                if (roleSelector) roleSelector.style.display = 'none';
-                const roleLabel = roleSelector?.previousElementSibling;
-                if (roleLabel) roleLabel.style.display = 'none';
+                authForm.prepend(banner);
+                const roleSelector = authForm.querySelector('.role-selector');
+                if (roleSelector && (inviteRole === 'taki' || inviteRole === 'mitsuha')) {
+                    roleSelector.style.display = 'none';
+                    const roleLabel = roleSelector.previousElementSibling;
+                    if (roleLabel) roleLabel.style.display = 'none';
+                }
             }
         }
     }
@@ -2525,7 +2777,7 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
         db.collection('music_data').doc(docId).get().then(doc => {
             if (doc.exists && doc.data().songNotes && doc.data().songNotes[videoId]) {
                 const pNote = doc.data().songNotes[videoId];
-                area.innerHTML = `<div class="partner-note-bubble"><div class="song-note-indicator">💌 ${partnerRole.charAt(0).toUpperCase() + partnerRole.slice(1)}'s note</div><p style="margin:5px 0 0;font-size:13px;line-height:1.6;">${pNote.note}</p></div>`;
+                area.innerHTML = `<div class="partner-note-bubble"><div class="song-note-indicator">💌 ${partnerRole.charAt(0).toUpperCase() + partnerRole.slice(1)}'s note</div><p style="margin:5px 0 0;font-size:13px;line-height:1.6;">${escapeHTML(pNote.note)}</p></div>`;
             }
         }).catch(() => {});
     }
@@ -2998,11 +3250,16 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
     }
 
     function listenPartnerPlaying() {
-        if (!currentUser || !currentUser.coupleId) return;
+        if (_partnerPlayingUnsub) { _partnerPlayingUnsub(); _partnerPlayingUnsub = null; }
+        const bar = document.getElementById('now-listening-bar');
+        if (!currentUser || !currentUser.coupleId) {
+            if (bar) bar.classList.remove('active');
+            document.body.classList.remove('now-listening-visible');
+            return;
+        }
         const partnerRole = currentViewRole === 'taki' ? 'mitsuha' : 'taki';
         const docRef = db.collection('now_playing').doc(currentUser.coupleId + '_' + partnerRole);
-        docRef.onSnapshot(doc => {
-            const bar = document.getElementById('now-listening-bar');
+        _partnerPlayingUnsub = docRef.onSnapshot(doc => {
             if (!doc.exists || !doc.data() || !doc.data().videoId) {
                 bar.classList.remove('active');
                 document.body.classList.remove('now-listening-visible');
@@ -3025,7 +3282,8 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
             nlThumb.src = data.thumbnail;
             nlThumb.onerror = function() { this.onerror = null; this.src = _imgFallback; };
             const roleName = partnerRole.charAt(0).toUpperCase() + partnerRole.slice(1);
-            document.getElementById('nl-text').innerHTML = `<strong>${roleName}</strong> is listening to <em>${data.title.substring(0, 30)}${data.title.length > 30 ? '...' : ''}</em>`;
+            const titleShort = escapeHTML((data.title || '').substring(0, 30) + ((data.title || '').length > 30 ? '...' : ''));
+            document.getElementById('nl-text').innerHTML = `<strong>${roleName}</strong> is listening to <em>${titleShort}</em>`;
             bar.classList.add('active');
             document.body.classList.add('now-listening-visible');
 
