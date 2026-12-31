@@ -814,6 +814,29 @@
     </div>
 </div>
 
+<!-- New Year 2027 "Can't Say No" Teddy Bear Moment -->
+<div class="ny-bear-overlay" id="ny-bear-overlay" role="dialog" aria-modal="true" aria-label="Happy New Year 2027">
+    <div class="ny-bear-card" id="ny-bear-card">
+        <div class="ny-bear-burst" id="ny-bear-burst" aria-hidden="true"></div>
+        <div class="ny-bear-top-icons" aria-hidden="true">
+            <img src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@latest/assets/svg/2b50.svg" alt="" width="18" height="18" loading="lazy" decoding="async" onerror="this.replaceWith(document.createTextNode('⭐'))">
+            <img src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@latest/assets/svg/1f389.svg" alt="" width="20" height="20" loading="lazy" decoding="async" onerror="this.replaceWith(document.createTextNode('🎉'))">
+            <img src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@latest/assets/svg/2728.svg" alt="" width="18" height="18" loading="lazy" decoding="async" onerror="this.replaceWith(document.createTextNode('✨'))">
+        </div>
+        <div class="ny-bear-media">
+            <img class="ny-bear-img" id="ny-bear-img" src="https://media.tenor.com/EVChef0SX38AAAAM/tkthao219-bubududu.gif" alt="Cute Teddy Bear" width="152" height="152" loading="lazy" decoding="async" onerror="this.style.display='none';document.getElementById('ny-bear-emoji-fallback').style.display='flex';">
+            <div class="ny-bear-emoji-fallback" id="ny-bear-emoji-fallback" style="display:none;">🧸💕</div>
+        </div>
+        <h3 class="ny-bear-title" id="ny-bear-title">Happy New Year 2027! ✨</h3>
+        <p class="ny-bear-msg" id="ny-bear-msg">Will you make more sweet memories with me this year?</p>
+        <div class="ny-bear-actions" id="ny-bear-actions">
+            <button class="ny-bear-btn-yes" id="ny-bear-yes" type="button" onclick="nyBearAcceptYes()">Yes! 💕</button>
+            <button class="ny-bear-btn-no" id="ny-bear-no" type="button" onmouseenter="nyBearDodgeNo()" onclick="nyBearDodgeNo()">No</button>
+        </div>
+        <button class="ny-bear-btn-continue" id="ny-bear-continue" type="button" onclick="closeNyBearModal()">Continue to Diary ✨</button>
+    </div>
+</div>
+
 <script src="/api/firebase-config"></script>
 <script src="script.js"></script>
 

@@ -5250,6 +5250,7 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
                 if (_isSantaAllowed()) launchSantaSleigh();
             }, 15 * 60 * 1000);
         }
+        maybeShowNyBear2027();
     }
 
     function deactivateWinterExperience() {
@@ -5267,4 +5268,98 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
         }
         const track = document.getElementById("winter-santa-track");
         if (track) track.classList.remove("gliding");
+    }
+
+    // ===== NEW YEAR 2027 "CAN'T SAY NO" TEDDY BEAR MOMENT =====
+    let _nyBearNoCount = 0;
+    const _nyBearNoTexts = [
+        "Are you sure? 🥺",
+        "Think again! 🧸",
+        "Pretty please? ✨",
+        "You can't say no! 💕"
+    ];
+
+    function maybeShowNyBear2027() {
+        if (localStorage.getItem('musubi_ny_bear_2027') === 'true') return;
+        if (!_isWinterAllowed()) return;
+        if (document.body.classList.contains('tutorial-active') || document.body.classList.contains('full-player-open')) return;
+        const overlay = document.getElementById('ny-bear-overlay');
+        if (!overlay || overlay.classList.contains('active')) return;
+        setTimeout(() => {
+            if (_isWinterAllowed() && !document.body.classList.contains('tutorial-active') && !document.body.classList.contains('full-player-open')) {
+                overlay.classList.add('active');
+            }
+        }, 900);
+    }
+
+    function nyBearDodgeNo() {
+        const card = document.getElementById('ny-bear-card');
+        const noBtn = document.getElementById('ny-bear-no');
+        const yesBtn = document.getElementById('ny-bear-yes');
+        if (!card || !noBtn) return;
+
+        noBtn.textContent = _nyBearNoTexts[_nyBearNoCount % _nyBearNoTexts.length];
+        _nyBearNoCount++;
+
+        if (yesBtn) {
+            const scale = Math.min(1.22, 1 + _nyBearNoCount * 0.05);
+            yesBtn.style.transform = `scale(${scale})`;
+        }
+
+        const cardW = card.clientWidth;
+        const cardH = card.clientHeight;
+        const btnW = noBtn.offsetWidth || 120;
+        const btnH = noBtn.offsetHeight || 40;
+        const minX = 14;
+        const maxX = Math.max(minX, cardW - btnW - 14);
+        const minY = Math.max(200, Math.floor(cardH * 0.56));
+        const maxY = Math.max(minY, cardH - btnH - 14);
+
+        const randX = Math.round(minX + Math.random() * (maxX - minX));
+        const randY = Math.round(minY + Math.random() * (maxY - minY));
+
+        noBtn.style.position = 'fixed';
+        const rect = card.getBoundingClientRect();
+        noBtn.style.left = Math.round(rect.left + randX) + 'px';
+        noBtn.style.top = Math.round(rect.top + randY) + 'px';
+    }
+
+    function nyBearAcceptYes() {
+        const img = document.getElementById('ny-bear-img');
+        const title = document.getElementById('ny-bear-title');
+        const msg = document.getElementById('ny-bear-msg');
+        const actions = document.getElementById('ny-bear-actions');
+        const contBtn = document.getElementById('ny-bear-continue');
+        const burst = document.getElementById('ny-bear-burst');
+
+        if (img) img.src = 'https://media.tenor.com/yVpnoKqWexwAAAAM/bearhug-bear.gif';
+        if (title) title.textContent = 'Yay!! Happy New Year 2027! 🎉';
+        if (msg) msg.textContent = 'Yay!! Happy New Year 2027 together! 🧸💕';
+        if (actions) actions.style.display = 'none';
+        if (contBtn) contBtn.style.display = 'block';
+
+        const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (burst && !reduced && perfTier !== 'low') {
+            burst.innerHTML = '';
+            const icons = ['💕', '✨', '⭐', '🎉', '🧸'];
+            for (let i = 0; i < 16; i++) {
+                const p = document.createElement('span');
+                p.className = 'ny-bear-particle';
+                p.textContent = icons[i % icons.length];
+                p.style.left = Math.round(15 + Math.random() * 70) + '%';
+                p.style.top = Math.round(45 + Math.random() * 35) + '%';
+                p.style.setProperty('--tx', Math.round((Math.random() - 0.5) * 140) + 'px');
+                p.style.setProperty('--ty', Math.round(-80 - Math.random() * 110) + 'px');
+                p.style.animationDelay = (Math.random() * 0.35) + 's';
+                burst.appendChild(p);
+            }
+        }
+    }
+
+    function closeNyBearModal() {
+        const overlay = document.getElementById('ny-bear-overlay');
+        const burst = document.getElementById('ny-bear-burst');
+        if (overlay) overlay.classList.remove('active');
+        if (burst) burst.innerHTML = '';
+        localStorage.setItem('musubi_ny_bear_2027', 'true');
     }

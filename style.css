@@ -2684,3 +2684,160 @@
             .winter-snowman, .winter-santa-track.gliding { animation: none !important; }
             .winter-santa-layer { display: none !important; }
         }
+
+        /* ===== NEW YEAR 2027 "CAN'T SAY NO" TEDDY BEAR MOMENT ===== */
+        .ny-bear-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 100020;
+            background: rgba(10, 14, 28, 0.72);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+        .ny-bear-overlay.active {
+            display: flex;
+            animation: nyBearFadeIn 0.28s ease both;
+        }
+        @keyframes nyBearFadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        .ny-bear-card {
+            position: relative;
+            width: calc(100% - 16px);
+            max-width: 360px;
+            background: var(--bg-app);
+            color: var(--text-main);
+            border: 1px solid var(--border-color);
+            border-radius: 26px;
+            padding: 24px 22px 22px;
+            text-align: center;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+            overflow: hidden;
+            animation: nyBearPop 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        @keyframes nyBearPop {
+            0% { opacity: 0; transform: scale(0.88) translateY(16px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .ny-bear-top-icons {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        .ny-bear-media {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 4px auto 12px;
+            width: 156px;
+            height: 156px;
+            border-radius: 20px;
+            background: var(--theme-light);
+            overflow: hidden;
+        }
+        .ny-bear-img {
+            width: 148px;
+            height: 148px;
+            object-fit: contain;
+            display: block;
+        }
+        .ny-bear-emoji-fallback {
+            font-size: 56px;
+            align-items: center;
+            justify-content: center;
+        }
+        .ny-bear-title {
+            font-family: var(--font-main);
+            font-size: 19px;
+            font-weight: 700;
+            color: var(--theme-color);
+            margin: 0 0 6px;
+        }
+        .ny-bear-msg {
+            font-size: 13.5px;
+            line-height: 1.55;
+            color: var(--text-sub);
+            margin: 0 0 18px;
+        }
+        .ny-bear-actions {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            min-height: 52px;
+        }
+        .ny-bear-btn-yes {
+            padding: 11px 26px;
+            border: none;
+            border-radius: 999px;
+            background: var(--theme-grad);
+            color: #fff;
+            font-family: var(--font-main);
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 6px 18px var(--theme-shadow);
+            transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+            touch-action: manipulation;
+            z-index: 2;
+        }
+        .ny-bear-btn-no {
+            padding: 10px 22px;
+            border-radius: 999px;
+            background: var(--input-bg);
+            color: var(--text-main);
+            border: 1px solid var(--border-color);
+            font-family: var(--font-main);
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: left 0.22s cubic-bezier(0.22, 1, 0.36, 1), top 0.22s cubic-bezier(0.22, 1, 0.36, 1), transform 0.15s ease;
+            touch-action: manipulation;
+            white-space: nowrap;
+            z-index: 3;
+        }
+        .ny-bear-btn-continue {
+            display: none;
+            width: 100%;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 999px;
+            background: var(--theme-grad);
+            color: #fff;
+            font-family: var(--font-main);
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 6px 18px var(--theme-shadow);
+            margin-top: 4px;
+        }
+        .ny-bear-burst {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            overflow: hidden;
+            z-index: 4;
+        }
+        .ny-bear-particle {
+            position: absolute;
+            font-size: 18px;
+            animation: nyBearFloat 2.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+            will-change: transform, opacity;
+        }
+        @keyframes nyBearFloat {
+            0% { opacity: 0; transform: translate3d(0, 20px, 0) scale(0.5); }
+            18% { opacity: 1; }
+            100% { opacity: 0; transform: translate3d(var(--tx, 0px), var(--ty, -140px), 0) scale(1.25); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .ny-bear-card, .ny-bear-overlay.active { animation: none !important; }
+            .ny-bear-particle { display: none !important; }
+        }
