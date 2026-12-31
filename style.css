@@ -563,7 +563,20 @@
         }
         .segment.active { background: var(--theme-grad); color: #fff; }
         
-        .app-title { text-align: center; font-size: 17px; font-weight: 600; margin: 8px auto 0; width: fit-content; pointer-events: none; background: var(--theme-grad); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; letter-spacing: -0.3px; }
+        .header-title-row { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 8px; }
+        .app-title { text-align: center; font-size: 17px; font-weight: 600; margin: 0; width: fit-content; pointer-events: none; background: var(--theme-grad); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; letter-spacing: -0.3px; }
+        .ny-festive-trigger {
+            display: inline-flex; align-items: center; gap: 2px;
+            padding: 3px 7px; border-radius: 999px;
+            border: 1px solid var(--theme-color-alpha);
+            background: var(--theme-light);
+            cursor: pointer; touch-action: manipulation;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        .ny-festive-trigger:hover { transform: scale(1.06); box-shadow: var(--shadow-s); }
+        .ny-festive-trigger:active { transform: scale(0.94); }
+        #app-container.auth-visible .ny-festive-trigger,
+        #app-container.auth-visible .ny-entries-corner { display: none !important; }
 
         /* Verification Banner */
         .verify-banner {
@@ -1701,7 +1714,7 @@
             header { padding: 3px 12px 5px; }
             .segmented-control { height: 24px; max-width: 380px; margin: 0 auto; }
             .segment { font-size: 11px; }
-            .app-title { display: none; }
+            .app-title, .header-title-row { display: none; }
             .view-section { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
             .bottom-bar {
                 position: fixed !important; top: 0; left: 0; bottom: 0;
@@ -1857,17 +1870,17 @@
         .view-section:not(.active) { contain: content; content-visibility: hidden; }
 
         /* ===== SEARCH BAR ENTRIES ===== */
-        .entry-search-wrap { padding: 14px 15px 0 15px; width: 100%; }
+        .entry-search-wrap { padding: 24px 15px 0 15px; width: 100%; }
         .entry-search-bar {
             display: flex; align-items: center; padding: 8px 14px; margin: 0 0 6px;
             background: var(--bg-card); backdrop-filter: blur(10px); border-radius: var(--r-m);
             border: 1.5px solid var(--border-color); transition: border-color 0.2s;
         }
         @media (min-width: 768px) {
-            .entry-search-wrap { padding: 12px 20px 0 20px; }
+            .entry-search-wrap { padding: 24px 20px 0 20px; }
         }
         @media (min-width: 1024px) {
-            .entry-search-wrap { padding: 14px 0 6px 0; max-width: 800px; margin: 0 auto; width: 100%; }
+            .entry-search-wrap { padding: 24px 0 6px 0; max-width: 800px; margin: 0 auto; width: 100%; }
             .entry-search-bar { max-width: 800px; margin: 0 auto; width: 100%; }
             #view-calendar, #view-gallery, #view-diary, #view-settings { max-width: none; width: 100%; }
             #view-calendar .calendar-card { width: 100%; max-width: 550px; margin: 0 auto; }
@@ -1929,7 +1942,7 @@
             body.mini-player-visible .now-listening { bottom: 128px; }
         }
         @media (orientation: landscape) and (max-height: 500px) and (max-width: 1023px) {
-            .entry-search-wrap { padding: 6px 10px 0 10px; }
+            .entry-search-wrap { padding: 22px 10px 0 10px; }
             .music-header { padding: 4px 8px; gap: 4px; }
             .music-search-bar { margin: 6px 8px; padding: 6px 10px; }
             .bottom-bar { width: 48px; height: 100%; top: 0; bottom: 0; left: 0; transform: none; max-width: none; }
@@ -2435,246 +2448,131 @@
             border: 1px solid rgba(255,255,255,0.1) !important;
         }
 
-        /* ===== NEW YEAR 2027 COUNTDOWN PILL & CELEBRATION OVERLAY ===== */
-        .ny-pill-wrap {
-            width: calc(100% - 24px);
-            margin: 12px auto 0;
-            flex-shrink: 0;
-        }
-        .ny-pill-wrap.hidden { display: none !important; }
-        .ny-pill {
-            height: 36px;
-            padding: 0 14px;
-            border-radius: 999px;
+        /* ===== FESTIVE HINTS & CUTE TEDDY BEAR NEW YEAR 2027 MOMENT ===== */
+        .ny-entries-corner {
+            position: absolute;
+            top: 4px;
             display: flex;
             align-items: center;
-            justify-content: space-between;
-            gap: 10px;
-            background: var(--bg-card);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            border: 1px solid var(--theme-color-alpha);
-            box-shadow: var(--shadow-s);
-            cursor: pointer;
-            white-space: nowrap;
-            overflow: hidden;
-            transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
-            touch-action: manipulation;
+            gap: 4px;
+            pointer-events: none;
+            opacity: 0.85;
+            z-index: 1;
         }
-        .ny-pill:hover { border-color: var(--theme-color); box-shadow: var(--shadow-m); }
-        .ny-pill:active { transform: scale(0.99); }
-        .ny-pill-left {
-            display: flex;
-            align-items: center;
-            gap: 7px;
-            min-width: 0;
-            overflow: hidden;
+        .ny-entries-corner.left { left: 10px; }
+        .ny-entries-corner.right { right: 10px; }
+        @keyframes nyTwinkle {
+            0%, 100% { opacity: 0.72; transform: scale(1); }
+            50% { opacity: 1; transform: scale(1.1); }
         }
-        .ny-pill-comet {
-            color: #F5A623;
-            font-size: 13px;
-            flex-shrink: 0;
-            filter: drop-shadow(0 0 6px rgba(245, 166, 35, 0.5));
-        }
-        .ny-pill-label {
-            color: var(--text-sub);
-            font-size: 12px;
-            font-weight: 600;
-        }
-        .ny-pill.is-celebrating .ny-pill-label {
-            color: var(--theme-color);
-            font-weight: 700;
-        }
-        .ny-pill-sub {
-            color: var(--text-muted);
-            font-size: 11px;
-            font-weight: 500;
-        }
-        .ny-pill-timer {
-            font-variant-numeric: tabular-nums;
-            color: var(--theme-color);
-            font-weight: 700;
-            font-size: 13px;
-            letter-spacing: 0.5px;
-        }
-        .ny-pill.is-celebrating .ny-pill-timer,
-        .ny-pill.is-celebrating .ny-pill-sub { display: none; }
-        .ny-pill-dismiss {
-            width: 24px;
-            height: 24px;
-            border-radius: 50%;
-            border: none;
-            background: transparent;
-            color: var(--text-muted);
-            font-size: 12px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            flex-shrink: 0;
-            transition: background 0.2s ease, color 0.2s ease;
-        }
-        .ny-pill-dismiss:hover { background: var(--theme-light); color: var(--text-main); }
+        .ny-twinkle { animation: nyTwinkle 2.8s ease-in-out infinite; will-change: transform, opacity; }
+        .ny-twinkle-slow { animation: nyTwinkle 3.8s ease-in-out 0.7s infinite; will-change: transform, opacity; }
+        html.perf-low .ny-twinkle, html.perf-low .ny-twinkle-slow { animation: none !important; }
 
-        @media (max-width: 359px) {
-            .ny-pill-sub { display: none; }
-            .ny-pill { padding: 0 10px; gap: 6px; }
-        }
-        @media (min-width: 768px) {
-            .ny-pill-wrap { width: calc(100% - 40px); }
-        }
-        @media (min-width: 1024px) {
-            .ny-pill-wrap { width: 100%; max-width: 800px; margin: 14px auto 0; }
-        }
-        @media (orientation: landscape) and (max-height: 500px) and (max-width: 1023px) {
-            .ny-pill-wrap { width: calc(100% - 20px); margin: 6px auto 0; }
-            .ny-pill { height: 32px; padding: 0 12px; }
-        }
-
-        html.perf-low .ny-pill,
-        html.perf-low .ny-greeting-card {
-            backdrop-filter: none !important;
-            -webkit-backdrop-filter: none !important;
-        }
-        html.perf-low .ny-pill-comet { filter: none; }
-
-        /* Midnight 2027 Overlay */
-        .ny-overlay {
+        .ny-bear-overlay {
             position: fixed;
             inset: 0;
-            z-index: 100050;
+            z-index: 100020;
             display: flex;
             align-items: center;
             justify-content: center;
             padding: 16px;
+            background: rgba(10, 14, 28, 0.65);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
             opacity: 0;
             visibility: hidden;
             pointer-events: none;
-            overflow: hidden;
-            transition: opacity 0.4s ease, visibility 0.4s ease;
+            transition: opacity 0.35s ease, visibility 0.35s ease;
         }
-        .ny-overlay.active {
+        .ny-bear-overlay.active {
             opacity: 1;
             visibility: visible;
             pointer-events: auto;
         }
-        .ny-scrim {
-            position: absolute;
-            inset: 0;
-            z-index: 0;
-            pointer-events: none;
-            background: rgba(10, 14, 28, 0.88);
+        html.perf-low .ny-bear-overlay {
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+            background: rgba(10, 14, 28, 0.86);
         }
-        [data-theme="mitsuha"] .ny-scrim {
-            background: radial-gradient(ellipse at 50% 35%, rgba(232, 100, 124, 0.14) 0%, rgba(10, 14, 28, 0.88) 72%);
+
+        .ny-bear-card {
+            position: relative;
+            z-index: 2;
+            max-width: 360px;
+            width: calc(100% - 32px);
+            max-height: calc(100dvh - 28px);
+            overflow-y: auto;
+            border-radius: 24px;
+            padding: 24px;
+            background: var(--bg-app);
+            color: var(--text-main);
+            border: 1px solid var(--border-color);
+            box-shadow: var(--shadow-l);
+            text-align: center;
+            transform: scale(0.92) translate3d(0, 14px, 0);
+            opacity: 0;
+            transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.32s ease;
         }
-        .ny-canvas {
-            position: absolute;
-            inset: 0;
+        .ny-bear-overlay.active .ny-bear-card {
+            transform: scale(1) translate3d(0, 0, 0);
+            opacity: 1;
+        }
+        .ny-bear-decor {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+        .ny-bear-stage {
+            width: 150px;
+            height: 150px;
+            margin: 0 auto 14px;
+            border-radius: 20px;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--theme-light);
+        }
+        .ny-bear-img {
+            width: 150px;
+            height: 150px;
+            object-fit: contain;
+            display: block;
+        }
+        .ny-bear-fallback {
             width: 100%;
             height: 100%;
-            z-index: 1;
-            display: block;
-            transform: translateZ(0);
-            touch-action: none;
-            pointer-events: none;
-        }
-
-        /* Act I: Final 10s Countdown */
-        .ny-act1 {
-            position: relative;
-            z-index: 2;
-            display: none;
-            flex-direction: column;
             align-items: center;
-            text-align: center;
-            gap: 10px;
-            pointer-events: none;
+            justify-content: center;
+            font-size: 56px;
         }
-        .ny-act1.active { display: flex; }
-        .ny-act1-num {
-            font-family: 'Outfit', 'Poppins', sans-serif;
-            font-variant-numeric: tabular-nums;
-            font-size: clamp(4.5rem, 18vw, 8.5rem);
-            font-weight: 800;
-            line-height: 1;
-            color: #F8FAFC;
-            text-shadow: 0 0 32px rgba(245, 166, 35, 0.55);
-            will-change: transform, opacity;
-        }
-        @keyframes nyAct1Pulse {
-            0% { opacity: 0; transform: scale(0.74); }
-            25% { opacity: 1; transform: scale(1.06); }
-            85% { opacity: 1; transform: scale(1); }
-            100% { opacity: 0.25; transform: scale(0.92); }
-        }
-        .ny-act1-num.pulse { animation: nyAct1Pulse 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-        .ny-act1-caption {
-            font-size: 13px;
-            letter-spacing: 2px;
-            text-transform: uppercase;
-            color: rgba(248, 250, 252, 0.8);
-            font-weight: 600;
-        }
-
-        /* Act III: Minimalist Glassmorphic Greeting Card */
-        .ny-greeting-card {
-            position: relative;
-            z-index: 2;
-            width: 100%;
-            max-width: 480px;
-            padding: 32px 26px;
-            border-radius: 24px;
-            text-align: center;
-            background: rgba(15, 23, 42, 0.58);
-            backdrop-filter: blur(14px);
-            -webkit-backdrop-filter: blur(14px);
-            border: 1px solid rgba(255, 255, 255, 0.16);
-            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.48);
-            opacity: 0;
-            transform: translate3d(0, 18px, 0) scale(0.96);
-            pointer-events: none;
-            transition: opacity 0.65s ease, transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
-            will-change: opacity, transform;
-        }
-        .ny-greeting-card.active {
-            opacity: 1;
-            transform: translate3d(0, 0, 0) scale(1);
-            pointer-events: auto;
-        }
-        html.perf-low .ny-greeting-card { background: rgba(15, 23, 42, 0.92); }
-        .ny-greeting-title {
-            font-family: 'Outfit', 'Poppins', sans-serif;
-            font-size: clamp(2rem, 6vw, 3.6rem);
-            font-weight: 800;
-            line-height: 1.12;
-            margin-bottom: 12px;
-            background: linear-gradient(135deg, #FFD166 0%, #60A5FA 52%, #FB7185 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-        }
-        [data-theme="mitsuha"] .ny-greeting-title {
-            background: linear-gradient(135deg, #FFD166 0%, #FB7185 52%, #60A5FA 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-        }
-        .ny-greeting-sub {
-            font-family: var(--font-serif);
+        .ny-bear-msg {
             font-size: 15px;
-            line-height: 1.65;
-            color: rgba(248, 250, 252, 0.85);
-            margin-bottom: 10px;
+            font-weight: 600;
+            line-height: 1.5;
+            color: var(--text-main);
+            margin-bottom: 18px;
         }
-        .ny-greeting-hint {
-            font-size: 11.5px;
-            color: rgba(203, 213, 225, 0.82);
-            margin-bottom: 22px;
-            letter-spacing: 0.4px;
+        .ny-bear-actions {
+            position: relative;
+            display: flex;
+            align-items: flex-start;
+            justify-content: center;
+            gap: 12px;
+            width: 100%;
+            min-height: 124px;
+            padding-top: 6px;
         }
-        .ny-enter-btn {
-            padding: 13px 30px;
+        .ny-bear-actions.celebrating {
+            min-height: 52px;
+            align-items: center;
+            padding-top: 0;
+        }
+        .ny-bear-yes {
+            padding: 10px 22px;
             border-radius: 999px;
             border: none;
             background: var(--theme-grad);
@@ -2682,20 +2580,74 @@
             font-size: 14px;
             font-weight: 700;
             cursor: pointer;
-            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+            box-shadow: 0 6px 18px var(--theme-shadow);
+            transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
             touch-action: manipulation;
-            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            position: relative;
+            z-index: 5;
         }
-        .ny-enter-btn:hover { transform: translateY(-1px); box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45); }
-        .ny-enter-btn:active { transform: scale(0.97); }
+        .ny-bear-yes:active { transform: scale(0.96); }
+        .ny-bear-no {
+            padding: 9px 16px;
+            border-radius: 999px;
+            border: 1px solid var(--border-color);
+            background: var(--input-bg);
+            color: var(--text-main);
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            touch-action: manipulation;
+            white-space: nowrap;
+            transition: left 0.24s cubic-bezier(0.22, 1, 0.36, 1), top 0.24s cubic-bezier(0.22, 1, 0.36, 1), transform 0.18s ease;
+            z-index: 3;
+        }
+        .ny-bear-continue {
+            padding: 12px 26px;
+            border-radius: 999px;
+            border: none;
+            background: var(--theme-grad);
+            color: #FFFFFF;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 6px 18px var(--theme-shadow);
+            touch-action: manipulation;
+            transition: transform 0.2s ease;
+        }
+        .ny-bear-continue:active { transform: scale(0.96); }
 
-        @media (max-width: 380px) {
-            .ny-greeting-card { padding: 26px 18px; border-radius: 20px; }
+        .ny-bear-confetti {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 3;
+            overflow: hidden;
         }
+        @keyframes nyBearBurst {
+            0% { opacity: 0; transform: translate3d(0, 0, 0) scale(0.45); }
+            15% { opacity: 1; }
+            100% { opacity: 0; transform: translate3d(var(--tx), var(--ty), 0) rotate(var(--rot)) scale(1.05); }
+        }
+        .ny-confetti-dot {
+            position: absolute;
+            font-size: 20px;
+            line-height: 1;
+            will-change: transform, opacity;
+            pointer-events: none;
+            animation: nyBearBurst 2.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
         @media (orientation: landscape) and (max-height: 500px) {
-            .ny-greeting-card { padding: 18px 20px; max-width: 440px; }
-            .ny-greeting-hint { margin-bottom: 14px; }
+            .ny-bear-card { padding: 12px 18px; }
+            .ny-bear-decor { margin-bottom: 6px; }
+            .ny-bear-stage { width: 84px; height: 84px; margin-bottom: 6px; }
+            .ny-bear-img { width: 84px; height: 84px; }
+            .ny-bear-msg { font-size: 13px; margin-bottom: 8px; }
+            .ny-bear-actions { min-height: 108px; }
         }
         @media (prefers-reduced-motion: reduce) {
-            .ny-overlay, .ny-greeting-card, .ny-act1-num.pulse { transition: none !important; animation: none !important; }
+            .ny-twinkle, .ny-twinkle-slow, .ny-bear-overlay, .ny-bear-card, .ny-bear-yes, .ny-bear-no, .ny-confetti-dot {
+                transition: none !important;
+                animation: none !important;
+            }
         }

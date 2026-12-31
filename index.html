@@ -217,20 +217,20 @@
             <div class="segment" id="seg-calendar" onclick="switchTab('calendar')" role="tab" aria-selected="false" tabindex="0">Calendar</div>
             <div class="segment" id="seg-diary" onclick="switchTab('diary')" role="tab" aria-selected="false" tabindex="0">Diary</div>
         </div>
-        <div class="app-title" id="app-title-text">結び Diary</div>
+        <div class="header-title-row">
+            <div class="app-title" id="app-title-text">結び Diary</div>
+            <button type="button" class="ny-festive-trigger" id="ny-festive-trigger" onclick="openNYBearModal(true)" title="New Year 2027 Surprise" aria-label="Replay Cute Teddy Bear New Year Surprise"><img src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@latest/assets/svg/1f389.svg" alt="🎉" width="16" height="16" loading="lazy" decoding="async" onerror="this.replaceWith(document.createTextNode('🎉'))"><img src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@latest/assets/svg/2728.svg" alt="✨" width="15" height="15" loading="lazy" decoding="async" onerror="this.replaceWith(document.createTextNode('✨'))"></button>
+        </div>
     </header>
 
     <div class="view-section active" id="view-entries">
-        <div class="ny-pill-wrap" id="ny-pill-wrap">
-            <div class="ny-pill" id="ny-pill" role="button" tabindex="0" onclick="onNYPillClick()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();onNYPillClick();}" aria-label="New Year 2027 Countdown">
-                <div class="ny-pill-left">
-                    <i class="fas fa-meteor ny-pill-comet" aria-hidden="true"></i>
-                    <span class="ny-pill-label" id="ny-pill-label">2027 in</span>
-                    <span class="ny-pill-sub">• IST</span>
-                    <span class="ny-pill-timer" id="ny-pill-timer">00:00:00</span>
-                </div>
-                <button type="button" class="ny-pill-dismiss" onclick="event.stopPropagation(); dismissNYPill();" aria-label="Dismiss New Year countdown"><i class="fas fa-xmark"></i></button>
-            </div>
+        <div class="ny-entries-corner left" aria-hidden="true">
+            <img class="ny-twinkle" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@latest/assets/svg/2b50.svg" alt="" width="14" height="14" loading="lazy" decoding="async" onerror="this.replaceWith(document.createTextNode('⭐'))">
+            <img class="ny-twinkle-slow" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@latest/assets/svg/1f384.svg" alt="" width="15" height="15" loading="lazy" decoding="async" onerror="this.replaceWith(document.createTextNode('🎄'))">
+        </div>
+        <div class="ny-entries-corner right" aria-hidden="true">
+            <img class="ny-twinkle-slow" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@latest/assets/svg/2728.svg" alt="" width="14" height="14" loading="lazy" decoding="async" onerror="this.replaceWith(document.createTextNode('✨'))">
+            <img class="ny-twinkle" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@latest/assets/svg/2b50.svg" alt="" width="13" height="13" loading="lazy" decoding="async" onerror="this.replaceWith(document.createTextNode('⭐'))">
         </div>
         <div class="entry-search-wrap">
             <div class="entry-search-bar">
@@ -377,7 +377,6 @@
             <div class="settings-item"><span>Dark Mode</span><label class="toggle-switch"><input type="checkbox" id="dark-mode-toggle" onchange="toggleDarkMode(this.checked)"><span class="toggle-slider"></span></label></div>
             <div class="settings-item"><span>Background Music</span><label class="toggle-switch"><input type="checkbox" id="music-toggle" onchange="toggleMusic(this.checked)"><span class="toggle-slider"></span></label></div>
             <div class="settings-item"><span><i class="fas fa-bell" style="margin-right:8px; color:var(--comet);"></i>Hourly Notifications</span><label class="toggle-switch"><input type="checkbox" id="notif-hourly-toggle" onchange="toggleHourlyNotifs(this.checked)"><span class="toggle-slider"></span></label></div>
-            <div class="settings-item" id="settings-ny2027" onclick="openNYOverlay('finale')" style="cursor:pointer;"><span><i class="fas fa-meteor" style="margin-right:8px; color:#F5A623;"></i>New Year 2027 Celebration</span><i class="fas fa-chevron-right" style="color:var(--text-muted);"></i></div>
             <div class="settings-item" onclick="showTutorial()" style="cursor:pointer;"><span><i class="fas fa-book-open" style="margin-right:8px; color:var(--theme-color);"></i>App Tutorial</span><i class="fas fa-chevron-right" style="color:var(--text-muted);"></i></div>
             <div class="settings-item" onclick="exportDiaryData()" style="cursor:pointer;"><span><i class="fas fa-file-export" style="margin-right:8px; color:var(--comet);"></i>Export Diary Data</span><i class="fas fa-chevron-right" style="color:var(--text-muted);"></i></div>
             <div class="settings-item" onclick="logout()" style="color:#FF3B30; cursor:pointer;"><span>Log Out</span><i class="fas fa-sign-out-alt"></i></div>
@@ -752,19 +751,25 @@
     </div>
 </div>
 
-<!-- NEW YEAR 2027 CELEBRATION (MUSUBI × NEW YEAR 2027) -->
-<div class="ny-overlay" id="ny-overlay" role="dialog" aria-modal="true" aria-labelledby="ny-greeting-title" onclick="handleNYOverlayTap(event)">
-    <div class="ny-scrim" aria-hidden="true"></div>
-    <canvas class="ny-canvas" id="ny-canvas"></canvas>
-    <div class="ny-act1" id="ny-act1" aria-live="polite">
-        <div class="ny-act1-num" id="ny-act1-num">10</div>
-        <div class="ny-act1-caption">Counting down to 2027 (IST)</div>
-    </div>
-    <div class="ny-greeting-card" id="ny-greeting-card">
-        <h2 class="ny-greeting-title" id="ny-greeting-title">Happy New Year 2027</h2>
-        <p class="ny-greeting-sub">結び — May our timelines stay connected.</p>
-        <div class="ny-greeting-hint">Tap anywhere for fireworks</div>
-        <button type="button" class="ny-enter-btn" onclick="event.stopPropagation(); closeNYOverlay();">Enter Diary</button>
+<!-- CUTE "CAN'T SAY NO" TEDDY BEAR NEW YEAR 2027 MOMENT -->
+<div class="ny-bear-overlay" id="ny-bear-overlay" role="dialog" aria-modal="true" aria-labelledby="ny-bear-msg">
+    <div class="ny-bear-confetti" id="ny-bear-confetti" aria-hidden="true"></div>
+    <div class="ny-bear-card" id="ny-bear-card">
+        <div class="ny-bear-decor" id="ny-bear-decor" aria-hidden="true">
+            <img src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@latest/assets/svg/2b50.svg" alt="⭐" width="18" height="18" loading="lazy" decoding="async" onerror="this.replaceWith(document.createTextNode('⭐'))">
+            <img src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@latest/assets/svg/1f384.svg" alt="🎄" width="18" height="18" loading="lazy" decoding="async" onerror="this.replaceWith(document.createTextNode('🎄'))">
+            <img src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@latest/assets/svg/1f389.svg" alt="🎉" width="18" height="18" loading="lazy" decoding="async" onerror="this.replaceWith(document.createTextNode('🎉'))">
+        </div>
+        <div class="ny-bear-stage" id="ny-bear-stage">
+            <img class="ny-bear-img" id="ny-bear-img" src="https://media.tenor.com/EVChef0SX38AAAAM/tkthao219-bubududu.gif" alt="Cute Bubu and Dudu teddy bear with hearts" loading="lazy" decoding="async" onerror="this.style.display='none'; document.getElementById('ny-bear-fallback').style.display='flex';">
+            <div class="ny-bear-fallback" id="ny-bear-fallback" style="display:none;">🧸💕</div>
+        </div>
+        <p class="ny-bear-msg" id="ny-bear-msg">Happy New Year 2027! ✨ Will you make more sweet memories with me this year?</p>
+        <div class="ny-bear-actions" id="ny-bear-actions">
+            <button type="button" class="ny-bear-yes" id="ny-bear-yes" onclick="acceptNYBear()">Yes! 💕</button>
+            <button type="button" class="ny-bear-no" id="ny-bear-no">No</button>
+            <button type="button" class="ny-bear-continue" id="ny-bear-continue" style="display:none;" onclick="closeNYBearModal()">Continue to Diary</button>
+        </div>
     </div>
 </div>
 

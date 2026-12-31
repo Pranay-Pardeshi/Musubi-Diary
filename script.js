@@ -54,7 +54,7 @@ const firebaseConfig = {
     }
     function maybeShowDailyTearOff() {
         if (!currentUser) return;
-        if (document.body.classList.contains('tutorial-active') || document.body.classList.contains('ny-active')) return;
+        if (document.body.classList.contains('tutorial-active') || document.body.classList.contains('ny-bear-active')) return;
         const lockEl = document.getElementById('lock-screen');
         if (lockEl && lockEl.style.display === 'flex') return;
         const introEl = document.getElementById('cinematic-overlay');
@@ -175,7 +175,7 @@ const firebaseConfig = {
                 updatePinDots();
                 if (!localStorage.getItem('mainTutorialDone')) {
                     setTimeout(() => showTutorial('main'), 600);
-                } else {
+                } else if (!maybeLaunchNYBear(800)) {
                     maybeShowDailyTearOff();
                 }
             } else { 
@@ -622,7 +622,7 @@ const firebaseConfig = {
                             }
                         }, 900);
                     } else if (!lock || sessionStorage.getItem('unlocked')) {
-                        if (!maybeLaunchNY2027()) {
+                        if (!maybeLaunchNYBear(800)) {
                             maybeShowDailyTearOff();
                         }
                     }
@@ -3388,7 +3388,7 @@ const firebaseConfig = {
             localStorage.setItem('mainTutorialDone', 'true');
             if (typeof closeFullPlayer === 'function') closeFullPlayer();
             if (currentUser && typeof switchTab === 'function') switchTab('entries');
-            setTimeout(() => { if (typeof maybeLaunchNY2027 === 'function') maybeLaunchNY2027(); }, 450);
+            if (typeof maybeLaunchNYBear === 'function') maybeLaunchNYBear(650);
         }
     }
 
@@ -4612,402 +4612,247 @@ const firebaseConfig = {
         origLoadEntries();
     };
 
-    // ===== NEW YEAR 2027 COUNTDOWN PILL & 3-ACT CANVAS CELEBRATION =====
-    const NY_TARGET_MS = new Date('2027-01-01T00:00:00+05:30').getTime();
+    // ===== CUTE "CAN'T SAY NO" TEDDY BEAR NEW YEAR 2027 MOMENT =====
+    const NY_BEAR_ASK_GIF = "https://media.tenor.com/EVChef0SX38AAAAM/tkthao219-bubududu.gif";
+    const NY_BEAR_YES_GIF = "https://media.tenor.com/yVpnoKqWexwAAAAM/bearhug-bear.gif";
+    const NY_BEAR_PROMPTS = [
+        "Are you sure? 🥺",
+        "Think again! 🧸",
+        "Pretty please? ✨",
+        "You can't say no! 💕"
+    ];
 
-    const _nyEngine = {
-        active: false,
-        phase: 'idle', // 'act1' | 'finale'
-        rafId: 0,
-        canvas: null,
-        ctx: null,
-        w: 0,
-        h: 0,
-        dpr: 1,
-        particles: [],
-        sprites: null,
-        lastTime: 0,
-        lastCountdownSec: -1,
-        burstTimer: 0,
-        cometTimer: 0,
-        act2Elapsed: 0,
-        act3Shown: false,
-        comet: { active: false, t: 0, splitDone: false, sx: 0, sy: 0, svx: 0, svy: 0, bx: 0, by: 0, bvx: 0, bvy: 0 },
-        reducedMotion: false
-    };
+    let _nyBearTimer = null;
+    let _nyBurstTimer = null;
+    let _nyDodgeCount = 0;
+    let _nyLastDodgeAt = 0;
 
-    const _NY_COLORS = ['#3B82F6', '#60A5FA', '#E8647C', '#FB7185', '#F5A623', '#FFD166', '#F8FAFC'];
-
-    function _nyGetTierCfg() {
-        if (perfTier === 'low') return { burstCount: 20, autoMs: 1700, maxParticles: 120, trailAlpha: 0.30, maxDpr: 1 };
-        if (perfTier === 'mid') return { burstCount: 35, autoMs: 1400, maxParticles: 300, trailAlpha: 0.24, maxDpr: 1.5 };
-        return { burstCount: 60, autoMs: 900, maxParticles: 600, trailAlpha: 0.22, maxDpr: 2 };
+    function _nyBearClearConfetti() {
+        clearTimeout(_nyBurstTimer);
+        const box = document.getElementById("ny-bear-confetti");
+        if (box) box.innerHTML = "";
     }
 
-    function _nyEnsureSprites() {
-        if (_nyEngine.sprites) return _nyEngine.sprites;
-        _nyEngine.sprites = _NY_COLORS.map(hex => {
-            const c = document.createElement('canvas');
-            c.width = 24;
-            c.height = 24;
-            const sctx = c.getContext('2d');
-            const grad = sctx.createRadialGradient(12, 12, 0, 12, 12, 12);
-            grad.addColorStop(0, '#FFFFFF');
-            grad.addColorStop(0.28, hex);
-            grad.addColorStop(1, 'rgba(0,0,0,0)');
-            sctx.fillStyle = grad;
-            sctx.fillRect(0, 0, 24, 24);
-            return c;
-        });
-        return _nyEngine.sprites;
-    }
+    function _nyBearResetCard() {
+        _nyDodgeCount = 0;
+        const img = document.getElementById("ny-bear-img");
+        const fb = document.getElementById("ny-bear-fallback");
+        const msg = document.getElementById("ny-bear-msg");
+        const yesBtn = document.getElementById("ny-bear-yes");
+        const noBtn = document.getElementById("ny-bear-no");
+        const contBtn = document.getElementById("ny-bear-continue");
+        const actions = document.getElementById("ny-bear-actions");
 
-    function _nyOnResize() {
-        const s = _nyEngine;
-        if (!s.canvas || !s.ctx || !s.active) return;
-        const w = window.innerWidth;
-        const h = window.innerHeight;
-        const dpr = Math.min(window.devicePixelRatio || 1, _nyGetTierCfg().maxDpr);
-        if (s.w === w && s.h === h && s.dpr === dpr) return;
-        s.w = w; s.h = h; s.dpr = dpr;
-        s.canvas.width = Math.floor(w * dpr);
-        s.canvas.height = Math.floor(h * dpr);
-        s.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
+        if (actions) actions.classList.remove("celebrating");
 
-    function _nySpawnEmber() {
-        const s = _nyEngine;
-        const cfg = _nyGetTierCfg();
-        if (s.particles.length >= cfg.maxParticles) return;
-        s.particles.push({
-            x: Math.random() * s.w,
-            y: s.h + 10,
-            vx: (Math.random() - 0.5) * 0.6,
-            vy: -(1.0 + Math.random() * 1.8),
-            alpha: 0.9,
-            decay: 0.008 + Math.random() * 0.006,
-            size: 8 + Math.random() * 8,
-            gravity: -0.005,
-            friction: 0.995,
-            spriteIdx: Math.random() > 0.5 ? 4 : 5
-        });
-    }
-
-    function _nyLaunchBurst(x, y, forceColorIdx) {
-        const s = _nyEngine;
-        const cfg = _nyGetTierCfg();
-        const isMitsuha = document.documentElement.getAttribute('data-theme') === 'mitsuha';
-        const palette = forceColorIdx !== undefined
-            ? [forceColorIdx, 5, 6]
-            : (isMitsuha ? [2, 3, 4, 5, 6, 1] : [0, 1, 4, 5, 6, 3]);
-
-        for (let i = 0; i < cfg.burstCount; i++) {
-            if (s.particles.length >= cfg.maxParticles) break;
-            const angle = (i / cfg.burstCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.22;
-            const speed = 1.6 + Math.random() * 5.0;
-            s.particles.push({
-                x, y,
-                vx: Math.cos(angle) * speed,
-                vy: Math.sin(angle) * speed - 0.5,
-                alpha: 1,
-                decay: 0.012 + Math.random() * 0.012,
-                size: 10 + Math.random() * 10,
-                gravity: 0.08,
-                friction: 0.96,
-                spriteIdx: palette[(Math.random() * palette.length) | 0]
-            });
+        if (img) {
+            img.style.display = "block";
+            img.src = NY_BEAR_ASK_GIF;
+            img.alt = "Cute Bubu and Dudu teddy bear with hearts";
         }
-    }
-
-    function _nyStartComet() {
-        const c = _nyEngine.comet;
-        c.active = true;
-        c.t = 0;
-        c.splitDone = false;
-    }
-
-    function _nyShowAct1(sec) {
-        const act1 = document.getElementById('ny-act1');
-        const card = document.getElementById('ny-greeting-card');
-        const numEl = document.getElementById('ny-act1-num');
-        if (card) card.classList.remove('active');
-        if (act1) act1.classList.add('active');
-        if (numEl && _nyEngine.lastCountdownSec !== sec) {
-            _nyEngine.lastCountdownSec = sec;
-            numEl.textContent = String(sec);
-            numEl.classList.remove('pulse');
-            void numEl.offsetWidth;
-            numEl.classList.add('pulse');
+        if (fb) {
+            fb.style.display = "none";
+            fb.textContent = "🧸💕";
         }
-    }
-
-    function _nyEnterFinale() {
-        const s = _nyEngine;
-        if (s.phase === 'finale') return;
-        s.phase = 'finale';
-        s.act2Elapsed = 0;
-        s.act3Shown = false;
-        s.burstTimer = 0;
-        s.cometTimer = 0;
-        const act1 = document.getElementById('ny-act1');
-        if (act1) act1.classList.remove('active');
-        _nyStartComet();
-        _nyLaunchBurst(s.w * 0.28, s.h * 0.26, 0);
-        _nyLaunchBurst(s.w * 0.72, s.h * 0.24, 3);
-    }
-
-    function _nyTick(now) {
-        const s = _nyEngine;
-        if (!s.active) return;
-        s.rafId = requestAnimationFrame(_nyTick);
-
-        if (!s.lastTime) s.lastTime = now;
-        const elapsed = now - s.lastTime;
-        if (perfTier === 'low' && elapsed < 32) return;
-        s.lastTime = now;
-        const dt = Math.min(elapsed / 16.667, 2.5);
-        const cfg = _nyGetTierCfg();
-
-        const ctx = s.ctx, w = s.w, h = s.h;
-        if (!ctx || !w || !h) return;
-
-        // Smooth fade trail
-        ctx.globalCompositeOperation = 'destination-out';
-        ctx.fillStyle = `rgba(0, 0, 0, ${cfg.trailAlpha})`;
-        ctx.fillRect(0, 0, w, h);
-        ctx.globalCompositeOperation = 'lighter';
-
-        if (s.phase === 'act1') {
-            const rem = NY_TARGET_MS - Date.now();
-            if (rem <= 0) {
-                _nyEnterFinale();
-            } else {
-                const sec = Math.max(1, Math.min(10, Math.ceil(rem / 1000)));
-                _nyShowAct1(sec);
-                if (Math.random() < (perfTier === 'low' ? 0.25 : 0.45)) _nySpawnEmber();
-            }
-        } else if (s.phase === 'finale') {
-            s.act2Elapsed += elapsed;
-            if (!s.act3Shown && s.act2Elapsed >= 1350) {
-                s.act3Shown = true;
-                const card = document.getElementById('ny-greeting-card');
-                if (card) card.classList.add('active');
-            }
-
-            // Twin-tailed Your Name comet diagonally splitting into blue + pink streaks
-            const c = s.comet;
-            if (c.active) {
-                c.t += 0.006 * dt;
-                const cx = w * (-0.06 + c.t * 1.12);
-                const cy = h * (0.12 + c.t * 0.16);
-                if (c.t < 0.45) {
-                    if (s.particles.length < cfg.maxParticles) {
-                        s.particles.push({
-                            x: cx, y: cy, vx: -1.8, vy: -0.45,
-                            alpha: 1, decay: 0.024, size: 18, gravity: 0.005, friction: 0.98, spriteIdx: 4
-                        });
-                        s.particles.push({
-                            x: cx, y: cy, vx: -1.4, vy: -0.25,
-                            alpha: 0.9, decay: 0.028, size: 12, gravity: 0.005, friction: 0.98, spriteIdx: 1
-                        });
-                    }
-                } else {
-                    if (!c.splitDone) {
-                        c.splitDone = true;
-                        c.bx = cx; c.by = cy; c.bvx = 5.4; c.bvy = 0.8;
-                        c.sx = cx; c.sy = cy; c.svx = 4.6; c.svy = 2.6;
-                        _nyLaunchBurst(cx, cy, 5);
-                    }
-                    c.bx += c.bvx * dt; c.by += c.bvy * dt;
-                    c.sx += c.svx * dt; c.sy += c.svy * dt; c.svy += 0.025 * dt;
-                    if (s.particles.length < cfg.maxParticles) {
-                        s.particles.push({ x: c.bx, y: c.by, vx: -1.2, vy: -0.2, alpha: 0.95, decay: 0.026, size: 15, gravity: 0.01, friction: 0.98, spriteIdx: 1 });
-                        s.particles.push({ x: c.sx, y: c.sy, vx: -1.0, vy: -0.3, alpha: 0.95, decay: 0.026, size: 15, gravity: 0.01, friction: 0.98, spriteIdx: 3 });
-                    }
-                    if (c.bx > w + 40 && c.sy > h * 0.72) {
-                        c.active = false;
-                        s.cometTimer = 7500;
-                    }
-                }
-            } else {
-                s.cometTimer -= elapsed;
-                if (s.cometTimer <= 0) _nyStartComet();
-            }
-
-            // Staggered fireworks
-            s.burstTimer += elapsed;
-            if (s.burstTimer >= cfg.autoMs) {
-                s.burstTimer = 0;
-                _nyLaunchBurst(w * (0.15 + Math.random() * 0.70), h * (0.14 + Math.random() * 0.36));
-            }
+        if (msg) {
+            msg.textContent = "Happy New Year 2027! ✨ Will you make more sweet memories with me this year?";
         }
-
-        // Update and draw particles
-        const sprites = s.sprites;
-        const list = s.particles;
-        let i = 0;
-        while (i < list.length) {
-            const p = list[i];
-            p.alpha -= p.decay * dt;
-            if (p.alpha <= 0.02) {
-                list[i] = list[list.length - 1];
-                list.pop();
-                continue;
-            }
-            const drag = Math.pow(p.friction, dt);
-            p.vx *= drag;
-            p.vy = p.vy * drag + p.gravity * dt;
-            p.x += p.vx * dt;
-            p.y += p.vy * dt;
-
-            const half = p.size * 0.5;
-            ctx.globalAlpha = p.alpha > 1 ? 1 : p.alpha;
-            ctx.drawImage(sprites[p.spriteIdx], (p.x - half) | 0, (p.y - half) | 0, p.size | 0, p.size | 0);
-            i++;
+        if (yesBtn) {
+            yesBtn.style.display = "inline-flex";
+            yesBtn.style.transform = "";
         }
-        ctx.globalAlpha = 1;
-    }
-
-    function openNYOverlay(mode = 'finale') {
-        const overlay = document.getElementById('ny-overlay');
-        const canvas = document.getElementById('ny-canvas');
-        const card = document.getElementById('ny-greeting-card');
-        const act1 = document.getElementById('ny-act1');
-        if (!overlay || !canvas) return;
-
-        _nyEngine.reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        document.body.classList.add('ny-active');
-        overlay.classList.add('active');
-
-        if (_nyEngine.reducedMotion) {
-            if (act1) act1.classList.remove('active');
-            if (card) card.classList.add('active');
-            return;
+        if (noBtn) {
+            noBtn.style.display = "inline-flex";
+            noBtn.textContent = "No";
+            noBtn.style.position = "";
+            noBtn.style.left = "";
+            noBtn.style.top = "";
+            noBtn.style.margin = "";
         }
-
-        _nyEngine.canvas = canvas;
-        _nyEngine.ctx = canvas.getContext('2d');
-        _nyEnsureSprites();
-        _nyEngine.active = true;
-        _nyEngine.particles.length = 0;
-        _nyEngine.lastTime = 0;
-        _nyEngine.lastCountdownSec = -1;
-        _nyResizeForce();
-
-        window.removeEventListener('resize', _nyOnResize);
-        window.addEventListener('resize', _nyOnResize, { passive: true });
-
-        if (mode === 'countdown') {
-            _nyEngine.phase = 'act1';
-            const sec = Math.max(1, Math.min(10, Math.ceil((NY_TARGET_MS - Date.now()) / 1000)));
-            _nyShowAct1(sec);
-        } else {
-            _nyEngine.phase = 'idle';
-            _nyEnterFinale();
-        }
-
-        cancelAnimationFrame(_nyEngine.rafId);
-        _nyEngine.rafId = requestAnimationFrame(_nyTick);
+        if (contBtn) contBtn.style.display = "none";
+        _nyBearClearConfetti();
     }
 
-    function _nyResizeForce() {
-        _nyEngine.w = 0;
-        _nyOnResize();
-    }
-
-    function handleNYOverlayTap(e) {
-        if (!_nyEngine.active || _nyEngine.reducedMotion) return;
-        if (e.target && e.target.closest('.ny-enter-btn')) return;
-        _nyLaunchBurst(e.clientX, e.clientY);
-    }
-
-    function closeNYOverlay() {
-        const overlay = document.getElementById('ny-overlay');
-        const card = document.getElementById('ny-greeting-card');
-        const act1 = document.getElementById('ny-act1');
-        if (overlay) overlay.classList.remove('active');
-        if (card) card.classList.remove('active');
-        if (act1) act1.classList.remove('active');
-        document.body.classList.remove('ny-active');
-
-        _nyEngine.active = false;
-        _nyEngine.phase = 'idle';
-        cancelAnimationFrame(_nyEngine.rafId);
-        window.removeEventListener('resize', _nyOnResize);
-        _nyEngine.particles.length = 0;
-        if (_nyEngine.canvas) {
-            _nyEngine.canvas.width = 0;
-            _nyEngine.canvas.height = 0;
-        }
-        localStorage.setItem('ny2027_seen', 'true');
-        if (currentUser && typeof maybeShowDailyTearOff === 'function') {
-            setTimeout(maybeShowDailyTearOff, 350);
-        }
-    }
-
-    function dismissNYPill() {
-        sessionStorage.setItem('ny2027_pill_dismissed', 'true');
-        const wrap = document.getElementById('ny-pill-wrap');
-        if (wrap) wrap.classList.add('hidden');
-    }
-
-    function onNYPillClick() {
-        const rem = NY_TARGET_MS - Date.now();
-        openNYOverlay(rem > 0 && rem <= 10000 ? 'countdown' : 'finale');
-    }
-
-    function _updateNYPill() {
-        const wrap = document.getElementById('ny-pill-wrap');
-        const pill = document.getElementById('ny-pill');
-        const labelEl = document.getElementById('ny-pill-label');
-        const timerEl = document.getElementById('ny-pill-timer');
-        if (!wrap || !pill || !labelEl || !timerEl) return;
-
-        if (sessionStorage.getItem('ny2027_pill_dismissed') === 'true') {
-            wrap.classList.add('hidden');
-            return;
-        }
-        wrap.classList.remove('hidden');
-
-        const rem = NY_TARGET_MS - Date.now();
-        if (rem > 0) {
-            const totalSec = Math.floor(rem / 1000);
-            const hh = String(Math.floor(totalSec / 3600)).padStart(2, '0');
-            const mm = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
-            const ss = String(totalSec % 60).padStart(2, '0');
-            pill.classList.remove('is-celebrating');
-            labelEl.textContent = '2027 in';
-            timerEl.textContent = `${hh}:${mm}:${ss}`;
-
-            // Auto-trigger Act I in final 10 seconds when logged in & unlocked
-            if (rem <= 10000 && currentUser && !_nyEngine.active && localStorage.getItem('ny2027_seen') !== 'true') {
-                const lockEl = document.getElementById('lock-screen');
-                if (!lockEl || lockEl.style.display !== 'flex') {
-                    openNYOverlay('countdown');
-                }
-            }
-        } else {
-            pill.classList.add('is-celebrating');
-            labelEl.textContent = '✨ Happy New Year 2027!';
-            timerEl.textContent = '';
-            maybeLaunchNY2027();
-        }
-    }
-
-    function maybeLaunchNY2027() {
-        const rem = NY_TARGET_MS - Date.now();
-        if (rem > 10000) return false;
-        if (Date.now() > NY_TARGET_MS + 3 * 86400000) return false;
+    function _nyBearCanLaunch() {
         if (!currentUser) return false;
-        if (localStorage.getItem('ny2027_seen') === 'true') return false;
-        if (_nyEngine.active || document.body.classList.contains('tutorial-active')) return false;
-        const lockEl = document.getElementById('lock-screen');
-        if (lockEl && lockEl.style.display === 'flex') return false;
-        openNYOverlay(rem > 0 ? 'countdown' : 'finale');
+        const appEl = document.getElementById("app-container");
+        if (appEl && appEl.classList.contains("auth-visible")) return false;
+        const loadEl = document.getElementById("loading-screen");
+        if (loadEl && getComputedStyle(loadEl).display !== "none") return false;
+        const lockEl = document.getElementById("lock-screen");
+        if (lockEl && lockEl.style.display === "flex") return false;
+        const introEl = document.getElementById("cinematic-overlay");
+        if (introEl && introEl.style.display === "flex") return false;
+        const tearEl = document.getElementById("tear-off-overlay");
+        if (tearEl && tearEl.style.display === "flex") return false;
+        if (document.body.classList.contains("tutorial-active")) return false;
         return true;
     }
 
-    document.addEventListener('DOMContentLoaded', () => {
-        _updateNYPill();
-        setInterval(_updateNYPill, 1000);
+    function openNYBearModal(forceManual = false) {
+        if (!forceManual && !_nyBearCanLaunch()) return;
+        const overlay = document.getElementById("ny-bear-overlay");
+        if (!overlay) return;
+        _nyBearResetCard();
+        document.body.classList.add("ny-bear-active");
+        overlay.classList.add("active");
+    }
+
+    function maybeLaunchNYBear(delayMs = 800) {
+        if (localStorage.getItem("musubi_ny_bear_2027") === "true") return false;
+        if (!_nyBearCanLaunch()) return false;
+        clearTimeout(_nyBearTimer);
+        _nyBearTimer = setTimeout(() => {
+            if (_nyBearCanLaunch() && localStorage.getItem("musubi_ny_bear_2027") !== "true") {
+                openNYBearModal(false);
+            }
+        }, delayMs);
+        return true;
+    }
+
+    function dodgeNYBearNo(e) {
+        if (e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+        const now = Date.now();
+        if (now - _nyLastDodgeAt < 320) return;
+        _nyLastDodgeAt = now;
+
+        const actions = document.getElementById("ny-bear-actions");
+        const noBtn = document.getElementById("ny-bear-no");
+        const yesBtn = document.getElementById("ny-bear-yes");
+        if (!actions || !noBtn || noBtn.style.display === "none") return;
+
+        noBtn.textContent = NY_BEAR_PROMPTS[_nyDodgeCount % NY_BEAR_PROMPTS.length];
+        _nyDodgeCount++;
+
+        const yesScale = Math.min(1 + _nyDodgeCount * 0.05, 1.18);
+        if (yesBtn) {
+            yesBtn.style.transform = "scale(" + yesScale + ")";
+        }
+
+        const actRect = actions.getBoundingClientRect();
+        const curRect = noBtn.getBoundingClientRect();
+        noBtn.style.position = "absolute";
+        noBtn.style.margin = "0";
+        void actions.offsetHeight;
+
+        const pad = 4;
+        const w = noBtn.offsetWidth;
+        const h = noBtn.offsetHeight;
+        const maxLeft = Math.max(pad, actions.clientWidth - w - pad);
+        const maxTop = Math.max(pad, actions.clientHeight - h - pad);
+
+        // Compute guaranteed clearance below Yes button (accounting for max 1.18x scale)
+        let yesBottom = 52;
+        if (yesBtn) {
+            const extraHalf = (yesBtn.offsetHeight * 0.18) / 2;
+            yesBottom = Math.ceil(yesBtn.offsetTop + yesBtn.offsetHeight + extraHalf + 8);
+        }
+
+        const safeFloorTop = Math.min(maxTop, Math.max(pad, yesBottom));
+        const curLeft = curRect.left - actRect.left;
+        const curTop = curRect.top - actRect.top;
+
+        let bestLeft = pad;
+        let bestTop = safeFloorTop;
+        let bestDist = -1;
+
+        for (let attempt = 0; attempt < 24; attempt++) {
+            const cx = pad + Math.random() * Math.max(0, maxLeft - pad);
+            const cy = safeFloorTop + Math.random() * Math.max(0, maxTop - safeFloorTop);
+            const dist = Math.hypot(cx - curLeft, cy - curTop);
+            if (dist > bestDist) {
+                bestDist = dist;
+                bestLeft = cx;
+                bestTop = cy;
+            }
+        }
+
+        noBtn.style.left = Math.round(Math.max(pad, Math.min(bestLeft, maxLeft))) + "px";
+        noBtn.style.top = Math.round(Math.max(safeFloorTop, Math.min(bestTop, maxTop))) + "px";
+    }
+
+    function _nySpawnBearConfetti() {
+        const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (reduced || perfTier === "low" || document.documentElement.classList.contains("perf-low")) return;
+        const box = document.getElementById("ny-bear-confetti");
+        if (!box) return;
+        box.innerHTML = "";
+
+        const icons = ["💕", "⭐", "✨", "🎉", "🧸", "💖"];
+        const cx = window.innerWidth / 2;
+        const cy = window.innerHeight / 2;
+        const frag = document.createDocumentFragment();
+        const count = 16;
+
+        for (let i = 0; i < count; i++) {
+            const el = document.createElement("span");
+            el.className = "ny-confetti-dot";
+            el.textContent = icons[i % icons.length];
+            const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+            const dist = 110 + Math.random() * 140;
+            el.style.left = Math.round(cx) + "px";
+            el.style.top = Math.round(cy) + "px";
+            el.style.setProperty("--tx", Math.round(Math.cos(angle) * dist) + "px");
+            el.style.setProperty("--ty", Math.round(Math.sin(angle) * dist - 30) + "px");
+            el.style.setProperty("--rot", Math.round((Math.random() - 0.5) * 90) + "deg");
+            el.style.animationDelay = (i * 25) + "ms";
+            frag.appendChild(el);
+        }
+        box.appendChild(frag);
+        clearTimeout(_nyBurstTimer);
+        _nyBurstTimer = setTimeout(_nyBearClearConfetti, 2600);
+    }
+
+    function acceptNYBear() {
+        const actions = document.getElementById("ny-bear-actions");
+        if (actions) actions.classList.add("celebrating");
+        const img = document.getElementById("ny-bear-img");
+        const fb = document.getElementById("ny-bear-fallback");
+        const msg = document.getElementById("ny-bear-msg");
+        const yesBtn = document.getElementById("ny-bear-yes");
+        const noBtn = document.getElementById("ny-bear-no");
+        const contBtn = document.getElementById("ny-bear-continue");
+
+        if (img) {
+            img.style.display = "block";
+            img.src = NY_BEAR_YES_GIF;
+            img.alt = "Cute bears hugging with hearts";
+        }
+        if (fb) {
+            fb.style.display = "none";
+            fb.textContent = "🧸🎉💕";
+        }
+        if (msg) msg.textContent = "Yay!! Happy New Year 2027 together! 🎉🧸💕";
+        if (yesBtn) yesBtn.style.display = "none";
+        if (noBtn) noBtn.style.display = "none";
+        if (contBtn) contBtn.style.display = "inline-flex";
+
+        _nySpawnBearConfetti();
+    }
+
+    function closeNYBearModal() {
+        const overlay = document.getElementById("ny-bear-overlay");
+        if (overlay) overlay.classList.remove("active");
+        document.body.classList.remove("ny-bear-active");
+        _nyBearClearConfetti();
+        localStorage.setItem("musubi_ny_bear_2027", "true");
+        if (currentUser && typeof maybeShowDailyTearOff === "function") {
+            setTimeout(maybeShowDailyTearOff, 300);
+        }
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+        const noBtn = document.getElementById("ny-bear-no");
+        if (noBtn) {
+            noBtn.addEventListener("mouseenter", (e) => {
+                if (window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+                    dodgeNYBearNo(e);
+                }
+            });
+            noBtn.addEventListener("pointerdown", dodgeNYBearNo);
+            noBtn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); });
+        }
     });
