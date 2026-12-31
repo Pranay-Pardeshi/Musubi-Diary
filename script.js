@@ -1084,18 +1084,25 @@ const firebaseConfig = {
         }).catch(err => showToast(err.message, "error"));
     }
     function handleLogin() {
-        const e = document.getElementById('auth-email').value, p = document.getElementById('auth-pass').value, b = document.getElementById('login-btn');
+        const e = document.getElementById('auth-email').value.trim(), p = document.getElementById('auth-pass').value, b = document.getElementById('login-btn');
         if(!e || !p) return showToast("Email/Password required", "warning");
         b.innerText = "LOGGING IN..."; b.disabled = true;
-        auth.signInWithEmailAndPassword(e, p).catch(err => { showToast(err.message, "error"); b.innerText = "LOGIN"; b.disabled = false; });
+        auth.signInWithEmailAndPassword(e, p).then(() => {
+            b.innerText = "LOGIN"; b.disabled = false;
+        }).catch(err => { showToast(err.message, "error"); b.innerText = "LOGIN"; b.disabled = false; });
     }
     function handleSignUp() {
-        const e = document.getElementById('auth-email').value, p = document.getElementById('auth-pass').value, u = document.getElementById('auth-user').value;
+        const e = document.getElementById('auth-email').value.trim(), p = document.getElementById('auth-pass').value, u = document.getElementById('auth-user').value.trim();
+        const sb = document.querySelector('#auth-form .auth-btn.secondary');
         if(!e || !p || !u) return showToast("Fill all fields", "warning");
+        if(p.length < 6) return showToast("Password must be at least 6 characters", "warning");
         const params = new URLSearchParams(window.location.search);
         const inviteCode = params.get('invite');
         const inviteRole = params.get('role') || selectedRole;
+        if (sb) { sb.innerText = "SIGNING UP..."; sb.disabled = true; }
+        const resetSignUpBtn = () => { if (sb) { sb.innerText = "SIGN UP"; sb.disabled = false; } };
         auth.createUserWithEmailAndPassword(e, p).then(cred => {
+            window._pendingSignupUid = cred.user.uid;
             // Send verification email
             cred.user.sendEmailVerification().then(() => {
                 showToast("Verification email sent!", "success");
@@ -1111,6 +1118,8 @@ const firebaseConfig = {
             // Set flag BEFORE Firestore write so onSnapshot picks it up immediately
             sessionStorage.setItem('justSignedUp', 'true');
             db.collection('users').doc(cred.user.uid).set(userData).then(() => {
+                window._pendingSignupUid = null;
+                resetSignUpBtn();
                 if (inviteCode) {
                     db.collection('users').where('coupleId', '==', inviteCode).limit(1).get().then(snap => {
                         if (!snap.empty && snap.docs[0].data().pairTimestamp) {
@@ -1120,8 +1129,16 @@ const firebaseConfig = {
                     showToast('Linked with partner! ✨', 'success');
                 }
                 window.history.replaceState({}, document.title, window.location.pathname);
+            }).catch(err => {
+                window._pendingSignupUid = null;
+                sessionStorage.removeItem('justSignedUp');
+                resetSignUpBtn();
+                showToast("Account created, but profile save failed: " + (err.message || err.code), "error");
             });
-        }).catch(err => showToast(err.message, "error"));
+        }).catch(err => {
+            resetSignUpBtn();
+            showToast(err.message, "error");
+        });
     }
 
 
@@ -1249,7 +1266,28 @@ const firebaseConfig = {
                     } else if (!lock || sessionStorage.getItem('unlocked')) {
                         maybeShowDailyTearOff();
                     }
+                } else if (window._pendingSignupUid === user.uid) {
+                    return;
                 } else {
+                    window._creatingFallbackProfile = window._creatingFallbackProfile || {};
+                    if (!window._creatingFallbackProfile[user.uid]) {
+                        window._creatingFallbackProfile[user.uid] = true;
+                        const fallbackProfile = {
+                            username: user.displayName || (user.email ? user.email.split('@')[0] : 'User'),
+                            email: user.email || '',
+                            pfp: user.photoURL || null,
+                            role: selectedRole || 'taki',
+                            uid: user.uid,
+                            coupleId: null,
+                            pairTimestamp: null
+                        };
+                        db.collection('users').doc(user.uid).set(fallbackProfile).catch(err => {
+                            showToast("Profile sync failed: " + (err.message || err.code), "error");
+                            l.style.display = 'none'; a.style.display = 'flex'; a.style.opacity = '1';
+                            document.getElementById('app-container').classList.add('auth-visible');
+                        });
+                        return;
+                    }
                     l.style.display = 'none'; a.style.display = 'flex'; a.style.opacity = '1';
                     document.getElementById('app-container').classList.add('auth-visible');
                     const tearEl = document.getElementById('tear-off-overlay');
