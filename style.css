@@ -2589,34 +2589,43 @@
             top: 56px;
             left: 0;
             width: 100%;
-            height: 48px;
+            height: 52px;
             pointer-events: none;
             z-index: 9500;
             overflow: hidden;
         }
         .winter-santa-track {
             position: absolute;
-            top: 4px;
+            top: 6px;
             left: 0;
             display: inline-flex;
             align-items: center;
-            gap: 4px;
+            gap: 6px;
             pointer-events: none;
             opacity: 0;
-            transform: translate3d(-180px, 0, 0);
+            transform: translate3d(-220px, 0, 0);
             will-change: transform, opacity;
         }
         @keyframes santaGlide {
-            0% { opacity: 0; transform: translate3d(-180px, 4px, 0); }
+            0% { opacity: 0; transform: translate3d(-220px, 4px, 0); }
             8% { opacity: 1; }
             90% { opacity: 1; }
-            100% { opacity: 0; transform: translate3d(calc(100vw + 180px), -14px, 0); }
+            100% { opacity: 0; transform: translate3d(calc(100vw + 220px), -14px, 0); }
         }
         .winter-santa-track.gliding {
             animation: santaGlide 10s linear forwards;
         }
-        .santa-sleigh-svg { display: block; flex-shrink: 0; }
-        .santa-avatar { display: block; flex-shrink: 0; margin-left: -46px; margin-top: -10px; }
+        .santa-sleigh-img {
+            display: block;
+            width: 150px;
+            height: 38px;
+            object-fit: contain;
+            flex-shrink: 0;
+            filter: brightness(0) saturate(100%) invert(13%) sepia(24%) saturate(1340%) hue-rotate(183deg) brightness(95%) contrast(94%) drop-shadow(0 2px 6px rgba(37, 99, 235, 0.22));
+        }
+        [data-dark="true"] .santa-sleigh-img {
+            filter: brightness(0) invert(1) drop-shadow(0 0 8px rgba(253, 230, 138, 0.55));
+        }
         .santa-stardust {
             display: inline-flex;
             align-items: center;
