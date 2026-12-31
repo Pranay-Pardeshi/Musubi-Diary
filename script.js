@@ -54,7 +54,7 @@ const firebaseConfig = {
     }
     function maybeShowDailyTearOff() {
         if (!currentUser) return;
-        if (document.body.classList.contains('tutorial-active') || document.body.classList.contains('ny-bear-active')) return;
+        if (document.body.classList.contains('tutorial-active')) return;
         const lockEl = document.getElementById('lock-screen');
         if (lockEl && lockEl.style.display === 'flex') return;
         const introEl = document.getElementById('cinematic-overlay');
@@ -175,7 +175,8 @@ const firebaseConfig = {
                 updatePinDots();
                 if (!localStorage.getItem('mainTutorialDone')) {
                     setTimeout(() => showTutorial('main'), 600);
-                } else if (!maybeLaunchNYBear(800)) {
+                } else {
+                    if (typeof activateWinterExperience === 'function') activateWinterExperience();
                     maybeShowDailyTearOff();
                 }
             } else { 
@@ -608,6 +609,7 @@ const firebaseConfig = {
                     initNotificationSystem();
                     initDraftAutoSave();
                     
+                    if (typeof activateWinterExperience === 'function') activateWinterExperience();
                     // Trigger Intro Sequence ONLY for new signups
                     if (sessionStorage.getItem('justSignedUp') === 'true') {
                         playIntroSequence(currentUser.role);
@@ -622,9 +624,7 @@ const firebaseConfig = {
                             }
                         }, 900);
                     } else if (!lock || sessionStorage.getItem('unlocked')) {
-                        if (!maybeLaunchNYBear(800)) {
-                            maybeShowDailyTearOff();
-                        }
+                        maybeShowDailyTearOff();
                     }
                 } else if (window._pendingSignupUid === user.uid) {
                     return;
@@ -666,6 +666,7 @@ const firebaseConfig = {
                 document.getElementById('app-container').classList.add('auth-visible');
             });
         } else { 
+            if (typeof deactivateWinterExperience === 'function') deactivateWinterExperience();
             l.style.display = 'none'; a.style.display = 'flex'; a.style.opacity = '1';
             document.getElementById('app-container').classList.add('auth-visible');
             const tearEl = document.getElementById('tear-off-overlay');
@@ -3387,8 +3388,8 @@ const firebaseConfig = {
         } else {
             localStorage.setItem('mainTutorialDone', 'true');
             if (typeof closeFullPlayer === 'function') closeFullPlayer();
+            if (typeof activateWinterExperience === 'function') activateWinterExperience();
             if (currentUser && typeof switchTab === 'function') switchTab('entries');
-            if (typeof maybeLaunchNYBear === 'function') maybeLaunchNYBear(650);
         }
     }
 
@@ -4612,68 +4613,26 @@ const firebaseConfig = {
         origLoadEntries();
     };
 
-    // ===== CUTE "CAN'T SAY NO" TEDDY BEAR NEW YEAR 2027 MOMENT =====
-    const NY_BEAR_ASK_GIF = "https://media.tenor.com/EVChef0SX38AAAAM/tkthao219-bubududu.gif";
-    const NY_BEAR_YES_GIF = "https://media.tenor.com/yVpnoKqWexwAAAAM/bearhug-bear.gif";
-    const NY_BEAR_PROMPTS = [
-        "Are you sure? 🥺",
-        "Think again! 🧸",
-        "Pretty please? ✨",
-        "You can't say no! 💕"
-    ];
+    // ===== REALISTIC WINTER SNOW, SNOWDRIFTS, SNOWMAN & TIMED SANTA =====
+    const _winterState = {
+        active: false,
+        rafId: 0,
+        canvas: null,
+        ctx: null,
+        w: 0,
+        h: 0,
+        dpr: 1,
+        sprites: null,
+        flakes: [],
+        lastTime: 0,
+        santaInitTimer: 0,
+        santaInterval: 0,
+        santaEndTimer: 0,
+        resizeBound: false,
+        reducedMotion: false
+    };
 
-    let _nyBearTimer = null;
-    let _nyBurstTimer = null;
-    let _nyDodgeCount = 0;
-    let _nyLastDodgeAt = 0;
-
-    function _nyBearClearConfetti() {
-        clearTimeout(_nyBurstTimer);
-        const box = document.getElementById("ny-bear-confetti");
-        if (box) box.innerHTML = "";
-    }
-
-    function _nyBearResetCard() {
-        _nyDodgeCount = 0;
-        const img = document.getElementById("ny-bear-img");
-        const fb = document.getElementById("ny-bear-fallback");
-        const msg = document.getElementById("ny-bear-msg");
-        const yesBtn = document.getElementById("ny-bear-yes");
-        const noBtn = document.getElementById("ny-bear-no");
-        const contBtn = document.getElementById("ny-bear-continue");
-        const actions = document.getElementById("ny-bear-actions");
-
-        if (actions) actions.classList.remove("celebrating");
-
-        if (img) {
-            img.style.display = "block";
-            img.src = NY_BEAR_ASK_GIF;
-            img.alt = "Cute Bubu and Dudu teddy bear with hearts";
-        }
-        if (fb) {
-            fb.style.display = "none";
-            fb.textContent = "🧸💕";
-        }
-        if (msg) {
-            msg.textContent = "Happy New Year 2027! ✨ Will you make more sweet memories with me this year?";
-        }
-        if (yesBtn) {
-            yesBtn.style.display = "inline-flex";
-            yesBtn.style.transform = "";
-        }
-        if (noBtn) {
-            noBtn.style.display = "inline-flex";
-            noBtn.textContent = "No";
-            noBtn.style.position = "";
-            noBtn.style.left = "";
-            noBtn.style.top = "";
-            noBtn.style.margin = "";
-        }
-        if (contBtn) contBtn.style.display = "none";
-        _nyBearClearConfetti();
-    }
-
-    function _nyBearCanLaunch() {
+    function _isWinterAllowed() {
         if (!currentUser) return false;
         const appEl = document.getElementById("app-container");
         if (appEl && appEl.classList.contains("auth-visible")) return false;
@@ -4683,176 +4642,255 @@ const firebaseConfig = {
         if (lockEl && lockEl.style.display === "flex") return false;
         const introEl = document.getElementById("cinematic-overlay");
         if (introEl && introEl.style.display === "flex") return false;
-        const tearEl = document.getElementById("tear-off-overlay");
-        if (tearEl && tearEl.style.display === "flex") return false;
+        return true;
+    }
+
+    function _isSantaAllowed() {
+        if (!_isWinterAllowed()) return false;
+        if (document.hidden) return false;
+        if (document.body.classList.contains("full-player-open")) return false;
         if (document.body.classList.contains("tutorial-active")) return false;
         return true;
     }
 
-    function openNYBearModal(forceManual = false) {
-        if (!forceManual && !_nyBearCanLaunch()) return;
-        const overlay = document.getElementById("ny-bear-overlay");
-        if (!overlay) return;
-        _nyBearResetCard();
-        document.body.classList.add("ny-bear-active");
-        overlay.classList.add("active");
+    function _getSantaDayKey() {
+        const d = getIST();
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, "0");
+        const day = String(d.getDate()).padStart(2, "0");
+        return y + "-" + m + "-" + day;
     }
 
-    function maybeLaunchNYBear(delayMs = 800) {
-        if (localStorage.getItem("musubi_ny_bear_2027") === "true") return false;
-        if (!_nyBearCanLaunch()) return false;
-        clearTimeout(_nyBearTimer);
-        _nyBearTimer = setTimeout(() => {
-            if (_nyBearCanLaunch() && localStorage.getItem("musubi_ny_bear_2027") !== "true") {
-                openNYBearModal(false);
-            }
-        }, delayMs);
-        return true;
+    // Pre-render 3 delicate 6-branched crystalline snowflakes onto small offscreen canvases
+    function _buildSnowSprites() {
+        if (_winterState.sprites) return _winterState.sprites;
+        const radii = [3.4, 4.2, 5.0];
+        _winterState.sprites = radii.map(r => {
+            const pad = 4;
+            const size = Math.ceil((r + pad) * 2);
+            const c = document.createElement("canvas");
+            c.width = size;
+            c.height = size;
+            const sctx = c.getContext("2d");
+            const cx = size / 2;
+            const cy = size / 2;
+
+            // Subtle icy-blue rim glow so crystals remain crisp in Light Mode & Dark Mode
+            sctx.lineCap = "round";
+            const drawBranches = (color, lw) => {
+                sctx.strokeStyle = color;
+                sctx.lineWidth = lw;
+                sctx.beginPath();
+                for (let b = 0; b < 6; b++) {
+                    const ang = (b * Math.PI) / 3;
+                    const cos = Math.cos(ang);
+                    const sin = Math.sin(ang);
+                    sctx.moveTo(cx, cy);
+                    sctx.lineTo(cx + cos * r, cy + sin * r);
+
+                    // Fine side crystal barbs
+                    const br = r * 0.58;
+                    const bx = cx + cos * br;
+                    const by = cy + sin * br;
+                    const bl = r * 0.34;
+                    sctx.moveTo(bx, by);
+                    sctx.lineTo(bx + Math.cos(ang - 0.6) * bl, by + Math.sin(ang - 0.6) * bl);
+                    sctx.moveTo(bx, by);
+                    sctx.lineTo(bx + Math.cos(ang + 0.6) * bl, by + Math.sin(ang + 0.6) * bl);
+                }
+                sctx.stroke();
+            };
+
+            drawBranches("rgba(110, 170, 255, 0.55)", 2.1);
+            drawBranches("#FFFFFF", 1.05);
+            return c;
+        });
+        return _winterState.sprites;
     }
 
-    function dodgeNYBearNo(e) {
-        if (e) {
-            e.preventDefault();
-            e.stopPropagation();
-        }
-        const now = Date.now();
-        if (now - _nyLastDodgeAt < 320) return;
-        _nyLastDodgeAt = now;
-
-        const actions = document.getElementById("ny-bear-actions");
-        const noBtn = document.getElementById("ny-bear-no");
-        const yesBtn = document.getElementById("ny-bear-yes");
-        if (!actions || !noBtn || noBtn.style.display === "none") return;
-
-        noBtn.textContent = NY_BEAR_PROMPTS[_nyDodgeCount % NY_BEAR_PROMPTS.length];
-        _nyDodgeCount++;
-
-        const yesScale = Math.min(1 + _nyDodgeCount * 0.05, 1.18);
-        if (yesBtn) {
-            yesBtn.style.transform = "scale(" + yesScale + ")";
-        }
-
-        const actRect = actions.getBoundingClientRect();
-        const curRect = noBtn.getBoundingClientRect();
-        noBtn.style.position = "absolute";
-        noBtn.style.margin = "0";
-        void actions.offsetHeight;
-
-        const pad = 4;
-        const w = noBtn.offsetWidth;
-        const h = noBtn.offsetHeight;
-        const maxLeft = Math.max(pad, actions.clientWidth - w - pad);
-        const maxTop = Math.max(pad, actions.clientHeight - h - pad);
-
-        // Compute guaranteed clearance below Yes button (accounting for max 1.18x scale)
-        let yesBottom = 52;
-        if (yesBtn) {
-            const extraHalf = (yesBtn.offsetHeight * 0.18) / 2;
-            yesBottom = Math.ceil(yesBtn.offsetTop + yesBtn.offsetHeight + extraHalf + 8);
-        }
-
-        const safeFloorTop = Math.min(maxTop, Math.max(pad, yesBottom));
-        const curLeft = curRect.left - actRect.left;
-        const curTop = curRect.top - actRect.top;
-
-        let bestLeft = pad;
-        let bestTop = safeFloorTop;
-        let bestDist = -1;
-
-        for (let attempt = 0; attempt < 24; attempt++) {
-            const cx = pad + Math.random() * Math.max(0, maxLeft - pad);
-            const cy = safeFloorTop + Math.random() * Math.max(0, maxTop - safeFloorTop);
-            const dist = Math.hypot(cx - curLeft, cy - curTop);
-            if (dist > bestDist) {
-                bestDist = dist;
-                bestLeft = cx;
-                bestTop = cy;
-            }
-        }
-
-        noBtn.style.left = Math.round(Math.max(pad, Math.min(bestLeft, maxLeft))) + "px";
-        noBtn.style.top = Math.round(Math.max(safeFloorTop, Math.min(bestTop, maxTop))) + "px";
+    function _winterResize() {
+        const s = _winterState;
+        if (!s.canvas || !s.ctx) return;
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        const maxDpr = perfTier === "low" ? 1 : 2;
+        const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+        if (s.w === w && s.h === h && s.dpr === dpr) return;
+        s.w = w;
+        s.h = h;
+        s.dpr = dpr;
+        s.canvas.width = Math.floor(w * dpr);
+        s.canvas.height = Math.floor(h * dpr);
+        s.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
-    function _nySpawnBearConfetti() {
-        const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        if (reduced || perfTier === "low" || document.documentElement.classList.contains("perf-low")) return;
-        const box = document.getElementById("ny-bear-confetti");
-        if (!box) return;
-        box.innerHTML = "";
-
-        const icons = ["💕", "⭐", "✨", "🎉", "🧸", "💖"];
-        const cx = window.innerWidth / 2;
-        const cy = window.innerHeight / 2;
-        const frag = document.createDocumentFragment();
-        const count = 16;
+    function _winterPopulateFlakes() {
+        const s = _winterState;
+        const count = perfTier === "low" ? 18 : (perfTier === "mid" ? 40 : 75);
+        const w = s.w || window.innerWidth;
+        const h = s.h || window.innerHeight;
+        s.flakes = new Array(count);
 
         for (let i = 0; i < count; i++) {
-            const el = document.createElement("span");
-            el.className = "ny-confetti-dot";
-            el.textContent = icons[i % icons.length];
-            const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
-            const dist = 110 + Math.random() * 140;
-            el.style.left = Math.round(cx) + "px";
-            el.style.top = Math.round(cy) + "px";
-            el.style.setProperty("--tx", Math.round(Math.cos(angle) * dist) + "px");
-            el.style.setProperty("--ty", Math.round(Math.sin(angle) * dist - 30) + "px");
-            el.style.setProperty("--rot", Math.round((Math.random() - 0.5) * 90) + "deg");
-            el.style.animationDelay = (i * 25) + "ms";
-            frag.appendChild(el);
-        }
-        box.appendChild(frag);
-        clearTimeout(_nyBurstTimer);
-        _nyBurstTimer = setTimeout(_nyBearClearConfetti, 2600);
-    }
-
-    function acceptNYBear() {
-        const actions = document.getElementById("ny-bear-actions");
-        if (actions) actions.classList.add("celebrating");
-        const img = document.getElementById("ny-bear-img");
-        const fb = document.getElementById("ny-bear-fallback");
-        const msg = document.getElementById("ny-bear-msg");
-        const yesBtn = document.getElementById("ny-bear-yes");
-        const noBtn = document.getElementById("ny-bear-no");
-        const contBtn = document.getElementById("ny-bear-continue");
-
-        if (img) {
-            img.style.display = "block";
-            img.src = NY_BEAR_YES_GIF;
-            img.alt = "Cute bears hugging with hearts";
-        }
-        if (fb) {
-            fb.style.display = "none";
-            fb.textContent = "🧸🎉💕";
-        }
-        if (msg) msg.textContent = "Yay!! Happy New Year 2027 together! 🎉🧸💕";
-        if (yesBtn) yesBtn.style.display = "none";
-        if (noBtn) noBtn.style.display = "none";
-        if (contBtn) contBtn.style.display = "inline-flex";
-
-        _nySpawnBearConfetti();
-    }
-
-    function closeNYBearModal() {
-        const overlay = document.getElementById("ny-bear-overlay");
-        if (overlay) overlay.classList.remove("active");
-        document.body.classList.remove("ny-bear-active");
-        _nyBearClearConfetti();
-        localStorage.setItem("musubi_ny_bear_2027", "true");
-        if (currentUser && typeof maybeShowDailyTearOff === "function") {
-            setTimeout(maybeShowDailyTearOff, 300);
+            const isCrystal = (perfTier !== "low") && (i % 3 === 0);
+            s.flakes[i] = {
+                crystal: isCrystal,
+                spriteIdx: i % 3,
+                x: Math.random() * w,
+                y: Math.random() * h,
+                vy: isCrystal ? (0.45 + Math.random() * 0.55) : (0.55 + Math.random() * 0.85),
+                vx: (Math.random() - 0.5) * 0.22,
+                size: isCrystal ? 0 : (1 + Math.random() * 1.15),
+                alpha: isCrystal ? (0.65 + Math.random() * 0.3) : (0.45 + Math.random() * 0.4),
+                phase: Math.random() * Math.PI * 2,
+                sway: isCrystal ? (0.28 + Math.random() * 0.24) : (0.14 + Math.random() * 0.16),
+                rot: Math.random() * Math.PI * 2,
+                rotSpeed: (Math.random() - 0.5) * 0.018
+            };
         }
     }
 
-    document.addEventListener("DOMContentLoaded", () => {
-        const noBtn = document.getElementById("ny-bear-no");
-        if (noBtn) {
-            noBtn.addEventListener("mouseenter", (e) => {
-                if (window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
-                    dodgeNYBearNo(e);
+    function _winterTick(now) {
+        const s = _winterState;
+        if (!s.active || s.reducedMotion) {
+            s.rafId = 0;
+            return;
+        }
+        s.rafId = requestAnimationFrame(_winterTick);
+
+        if (document.hidden || !_isWinterAllowed() || document.body.classList.contains("full-player-open")) {
+            s.lastTime = 0;
+            return;
+        }
+
+        if (!s.lastTime) s.lastTime = now;
+        const elapsed = now - s.lastTime;
+        if (perfTier === "low" && elapsed < 32) return;
+        s.lastTime = now;
+        const dt = Math.min(elapsed / 16.667, 2.5);
+
+        const ctx = s.ctx, w = s.w, h = s.h;
+        if (!ctx || !w || !h) return;
+
+        ctx.clearRect(0, 0, w, h);
+
+        const sprites = s.sprites;
+        const windT = now * 0.0012;
+        const flakes = s.flakes;
+
+        for (let i = 0; i < flakes.length; i++) {
+            const f = flakes[i];
+            f.x += (f.vx + Math.sin(windT + f.phase) * f.sway) * dt;
+            f.y += f.vy * dt;
+            if (f.y > h + 14) {
+                f.y = -12;
+                f.x = Math.random() * w;
+            }
+            if (f.x > w + 14) f.x = -12;
+            else if (f.x < -14) f.x = w + 12;
+
+            ctx.globalAlpha = f.alpha;
+            if (f.crystal && sprites) {
+                f.rot += f.rotSpeed * dt;
+                const sp = sprites[f.spriteIdx];
+                const half = sp.width * 0.5;
+                ctx.save();
+                ctx.translate(f.x, f.y);
+                ctx.rotate(f.rot);
+                ctx.drawImage(sp, -half, -half);
+                ctx.restore();
+            } else {
+                // Micro-flake: crisp white core with cool icy rim on mid/high tiers
+                if (perfTier !== "low") {
+                    ctx.fillStyle = "rgba(110, 170, 255, 0.35)";
+                    ctx.fillRect((f.x - 0.5) | 0, (f.y - 0.5) | 0, Math.ceil(f.size + 1), Math.ceil(f.size + 1));
                 }
-            });
-            noBtn.addEventListener("pointerdown", dodgeNYBearNo);
-            noBtn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); });
+                ctx.fillStyle = "#FFFFFF";
+                ctx.fillRect(f.x | 0, f.y | 0, Math.ceil(f.size), Math.ceil(f.size));
+            }
         }
-    });
+        ctx.globalAlpha = 1;
+    }
+
+    function launchSantaSleigh() {
+        if (!_isSantaAllowed()) return;
+        const track = document.getElementById("winter-santa-track");
+        if (!track) return;
+        clearTimeout(_winterState.santaEndTimer);
+        track.classList.remove("gliding");
+        void track.offsetWidth;
+        track.classList.add("gliding");
+        _winterState.santaEndTimer = setTimeout(() => {
+            track.classList.remove("gliding");
+        }, 10200);
+    }
+
+    function activateWinterExperience() {
+        if (!_isWinterAllowed()) return;
+        document.body.classList.add("winter-active");
+
+        const s = _winterState;
+        s.reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        s.canvas = document.getElementById("winter-snow-canvas");
+        if (s.canvas && !s.reducedMotion) {
+            s.ctx = s.canvas.getContext("2d");
+            if (perfTier !== "low") _buildSnowSprites();
+            _winterResize();
+            if (!s.flakes.length) _winterPopulateFlakes();
+
+            if (!s.resizeBound) {
+                s.resizeBound = true;
+                window.addEventListener("resize", () => {
+                    if (s.active) _winterResize();
+                }, { passive: true });
+                document.addEventListener("visibilitychange", () => {
+                    if (!document.hidden && s.active && !s.rafId && !s.reducedMotion) {
+                        s.lastTime = 0;
+                        s.rafId = requestAnimationFrame(_winterTick);
+                    }
+                });
+            }
+
+            if (!s.active) {
+                s.active = true;
+                s.lastTime = 0;
+                cancelAnimationFrame(s.rafId);
+                s.rafId = requestAnimationFrame(_winterTick);
+            }
+        }
+
+        // Santa Sleigh: First daily visit (~1.5s) + repeat every 15 minutes
+        const todayKey = _getSantaDayKey();
+        if (localStorage.getItem("musubi_santa_day") !== todayKey) {
+            clearTimeout(s.santaInitTimer);
+            s.santaInitTimer = setTimeout(() => {
+                if (_isSantaAllowed()) {
+                    localStorage.setItem("musubi_santa_day", _getSantaDayKey());
+                    launchSantaSleigh();
+                }
+            }, 1500);
+        }
+
+        if (!s.santaInterval) {
+            s.santaInterval = setInterval(() => {
+                if (_isSantaAllowed()) launchSantaSleigh();
+            }, 15 * 60 * 1000);
+        }
+    }
+
+    function deactivateWinterExperience() {
+        document.body.classList.remove("winter-active");
+        const s = _winterState;
+        s.active = false;
+        cancelAnimationFrame(s.rafId);
+        s.rafId = 0;
+        clearTimeout(s.santaInitTimer);
+        clearTimeout(s.santaEndTimer);
+        clearInterval(s.santaInterval);
+        s.santaInterval = 0;
+        if (s.ctx && s.w && s.h) {
+            s.ctx.clearRect(0, 0, s.w, s.h);
+        }
+        const track = document.getElementById("winter-santa-track");
+        if (track) track.classList.remove("gliding");
+    }
