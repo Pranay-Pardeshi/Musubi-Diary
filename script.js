@@ -2,6 +2,21 @@
 const firebaseConfig = window.__MUSUBI_FIREBASE_CONFIG__;
 if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
     console.error("Missing Firebase configuration. Ensure Vercel Environment Variables or local .env.local are configured.");
+} else if (localStorage.getItem('_musubi_fb_project') !== firebaseConfig.projectId) {
+    localStorage.setItem('_musubi_fb_project', firebaseConfig.projectId);
+    localStorage.removeItem('_lastAuthUid');
+    localStorage.removeItem('likedSongs');
+    localStorage.removeItem('recentlyPlayed');
+    sessionStorage.removeItem('unlocked');
+    if (window.indexedDB && typeof indexedDB.databases === 'function') {
+        indexedDB.databases().then(dbs => {
+            dbs.forEach(info => {
+                if (info && info.name && ((info.name.startsWith('firebase') || info.name.startsWith('firestore/')) && !info.name.includes(firebaseConfig.projectId))) {
+                    try { indexedDB.deleteDatabase(info.name); } catch (e) {}
+                }
+            });
+        }).catch(() => {});
+    }
 }
 
     firebase.initializeApp(firebaseConfig);
