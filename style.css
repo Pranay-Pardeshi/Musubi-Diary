@@ -545,7 +545,8 @@
             font-size: 12px; color: var(--text-main); font-weight: 600;
             background: var(--bg-app); position: relative; z-index: 5;
         }
-        .pairing-indicator { display: flex; align-items: center; gap: 5px; color: var(--akai-ito); font-size: 10px; font-weight: 700; opacity: 0; transition: 0.5s; }
+        .pairing-indicator { display: flex; align-items: center; gap: 5px; background: rgba(220, 38, 38, 0.10); color: #B91C1C; padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 700; opacity: 0; transition: 0.5s; }
+        [data-dark="true"] .pairing-indicator { background: rgba(248, 113, 113, 0.18); color: #FCA5A5; }
         .pairing-indicator.active { opacity: 1; animation: stringGlow 2s infinite; }
         @keyframes stringGlow { 0%, 100% { filter: drop-shadow(0 0 2px var(--akai-ito)); } 50% { filter: drop-shadow(0 0 10px var(--akai-ito)); } }
 
@@ -1871,6 +1872,8 @@
             .music-search-bar { max-width: 752px; width: calc(100% - 48px); margin: 20px auto; padding: 12px 20px; }
             body.mini-player-visible .view-section { padding-bottom: 112px; }
             body.mini-player-visible #view-settings { padding-bottom: 112px; }
+            body.now-listening-visible .view-section,
+            body.now-listening-visible #view-settings { padding-bottom: 100px; }
         }
         @media (max-width: 1023px) {
             .view-section { padding-bottom: 72px; }
@@ -1903,10 +1906,10 @@
             .entry-search-wrap { padding: 6px 10px 0 10px; }
             .music-header { padding: 4px 8px; gap: 4px; }
             .music-search-bar { margin: 6px 8px; padding: 6px 10px; }
-            .bottom-bar { transform: none; max-width: none; left: 0; }
+            .bottom-bar { width: 48px; height: 100%; top: 0; bottom: 0; left: 0; transform: none; max-width: none; }
             .mini-player:not(.floating-mode) { position: relative !important; bottom: auto; left: auto; transform: none; max-width: 100%; padding: 4px 8px; gap: 6px; }
             .mini-player-close { padding: 4px; font-size: 12px; }
-            .now-listening { transform: none; max-width: 240px; }
+            .now-listening { width: auto; left: 56px; bottom: 8px; transform: none; max-width: 240px; }
         }
         .entry-search-bar:focus-within { border-color: var(--theme-color); }
         .entry-search-bar i { color: var(--text-muted); margin-right: 8px; }
@@ -2472,10 +2475,10 @@
         }
         @media (max-width: 767px) {
             .dev-fab {
-                top: 90px;
-                left: 10px;
+                top: 94px;
+                right: 10px;
                 bottom: auto;
-                right: auto;
+                left: auto;
                 padding: 4px 8px;
             }
             #app-container.auth-visible ~ .dev-fab {

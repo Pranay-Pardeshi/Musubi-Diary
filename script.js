@@ -4069,7 +4069,9 @@ const firebaseConfig = {
         var safeLeft = isDesktop ? 100 : 12;
         var safeRight = 16;
         var safeTop = isDesktop ? 56 : 16;
-        var safeBottom = _tutWtGetSafeBottom(screenW);
+        var safeBottom = isDesktop
+            ? (document.body.classList.contains('mini-player-visible') ? 112 : 28)
+            : _tutWtGetSafeBottom(screenW);
 
         var rect = null;
         if (targetEl) {
