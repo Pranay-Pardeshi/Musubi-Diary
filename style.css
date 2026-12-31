@@ -2402,3 +2402,183 @@
         [data-dark="true"].perf-low .entry-item, [data-dark="true"].perf-low .auth-btn, [data-dark="true"].perf-low #app-container {
             border: 1px solid rgba(255,255,255,0.1) !important;
         }
+
+        /* ===== NEW YEAR 2027 CELEBRATION (YOUR NAME × KATAWARE-DOKI) ===== */
+        .ny-auth-trigger {
+            display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+            margin: 0 auto 14px; padding: 7px 15px; border-radius: 999px;
+            border: 1.5px solid var(--theme-color-alpha);
+            background: var(--theme-light); color: var(--theme-color);
+            font-size: 11.5px; font-weight: 700; letter-spacing: 0.3px;
+            cursor: pointer; touch-action: manipulation;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        .ny-auth-trigger:hover { transform: translateY(-1px); box-shadow: 0 4px 14px var(--theme-shadow); }
+        .ny-auth-trigger:active { transform: scale(0.96); }
+
+        .ny2027-overlay {
+            position: fixed; inset: 0; z-index: 100500;
+            display: flex; align-items: center; justify-content: center;
+            padding: 16px; overflow: hidden;
+            opacity: 0; visibility: hidden; pointer-events: none;
+            transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.45s ease;
+            will-change: opacity;
+        }
+        .ny2027-overlay.active { opacity: 1; visibility: visible; pointer-events: auto; }
+
+        .ny2027-sky {
+            position: absolute; inset: 0; z-index: 0; pointer-events: none;
+            transform: translateZ(0);
+            background: linear-gradient(180deg,
+                #090E1A 0%,
+                #162238 26%,
+                #2C3E6E 52%,
+                #6E569E 74%,
+                #C47A8F 90%,
+                #F7D7CE 100%);
+        }
+        [data-theme="mitsuha"] .ny2027-sky {
+            background: linear-gradient(180deg,
+                #110B1A 0%,
+                #251B3D 26%,
+                #553978 52%,
+                #A8436D 76%,
+                #E8887E 91%,
+                #FEE4CF 100%);
+        }
+        .ny2027-horizon-glow {
+            position: absolute; inset: 0; z-index: 0; pointer-events: none;
+            transform: translateZ(0);
+            background: radial-gradient(ellipse 85% 38% at 50% 96%, rgba(254, 228, 207, 0.32) 0%, rgba(133, 196, 237, 0.10) 45%, transparent 75%);
+        }
+        .ny2027-canvas {
+            position: absolute; inset: 0; width: 100%; height: 100%;
+            z-index: 1; display: block;
+            transform: translateZ(0);
+            touch-action: none;
+            cursor: crosshair;
+        }
+
+        .ny2027-card {
+            position: relative; z-index: 2;
+            width: 100%; max-width: 430px; max-height: calc(100dvh - 32px);
+            overflow-y: auto; -webkit-overflow-scrolling: touch;
+            background: rgba(15, 23, 42, 0.72);
+            backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            border-radius: 24px;
+            padding: 28px 24px 24px;
+            text-align: center;
+            color: #F8FAFC;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.52);
+            transform: translate3d(0, 18px, 0) scale(0.96);
+            opacity: 0;
+            transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.12s, opacity 0.45s ease 0.12s;
+            will-change: transform, opacity;
+        }
+        .ny2027-overlay.active .ny2027-card {
+            transform: translate3d(0, 0, 0) scale(1);
+            opacity: 1;
+        }
+        html.perf-low .ny2027-card {
+            backdrop-filter: none; -webkit-backdrop-filter: none;
+            background: rgba(15, 23, 42, 0.92);
+        }
+
+        .ny2027-close {
+            position: absolute; top: 14px; right: 14px;
+            width: 32px; height: 32px; border-radius: 50%;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            background: rgba(255, 255, 255, 0.10);
+            color: #F8FAFC; font-size: 14px;
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer; touch-action: manipulation;
+            transition: background 0.2s ease, transform 0.2s ease;
+        }
+        .ny2027-close:hover { background: rgba(255, 255, 255, 0.22); transform: scale(1.06); }
+
+        .ny2027-year-row {
+            display: inline-flex; align-items: center; justify-content: center;
+            gap: 10px; margin-bottom: 10px;
+        }
+        .ny2027-year-old {
+            font-family: var(--font-main); font-size: 17px; font-weight: 600;
+            color: #CBD5E1; letter-spacing: 1px;
+        }
+        .ny2027-year-new {
+            font-family: var(--font-main); font-size: 26px; font-weight: 800;
+            letter-spacing: 1.5px;
+            background: linear-gradient(135deg, #93C5FD 0%, #F9A8D4 55%, #FDE68A 100%);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+        }
+        .ny2027-thread-svg { flex-shrink: 0; }
+        .ny2027-thread-path {
+            stroke-dasharray: 150; stroke-dashoffset: 150;
+            transition: stroke-dashoffset 1.2s cubic-bezier(0.22, 1, 0.36, 1) 0.25s;
+        }
+        .ny2027-overlay.active .ny2027-thread-path { stroke-dashoffset: 0; }
+
+        .ny2027-jp {
+            font-family: var(--font-serif); font-size: 12px; font-weight: 500;
+            color: #BAE6FD; letter-spacing: 2px; margin-bottom: 6px;
+        }
+        [data-theme="mitsuha"] .ny2027-jp { color: #FBCFE8; }
+
+        .ny2027-title {
+            font-family: var(--font-serif); font-size: 26px; font-weight: 700;
+            line-height: 1.22; color: #FFFFFF; margin-bottom: 8px;
+        }
+        .ny2027-subtitle {
+            font-size: 13px; line-height: 1.6; color: #E2E8F0;
+            max-width: 340px; margin: 0 auto 14px;
+        }
+        .ny2027-countdown-pill {
+            display: inline-flex; align-items: center; justify-content: center;
+            padding: 7px 14px; border-radius: 999px;
+            background: rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            color: #FEF3C7; font-size: 12px; font-weight: 700;
+            letter-spacing: 0.4px; margin-bottom: 10px;
+        }
+        .ny2027-hint {
+            font-size: 11px; color: #CBD5E1; margin-bottom: 18px;
+            display: flex; align-items: center; justify-content: center; gap: 6px;
+        }
+        .ny2027-actions {
+            display: flex; gap: 10px; flex-wrap: wrap;
+        }
+        .ny2027-btn-primary, .ny2027-btn-secondary {
+            flex: 1 1 150px; padding: 12px 16px; border-radius: 14px;
+            font-size: 13px; font-weight: 700; cursor: pointer;
+            display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+            touch-action: manipulation;
+            transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+        }
+        .ny2027-btn-primary {
+            border: none; background: var(--theme-grad); color: #FFFFFF;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+        }
+        .ny2027-btn-primary:hover { transform: translateY(-1px); }
+        .ny2027-btn-secondary {
+            border: 1px solid rgba(255, 255, 255, 0.24);
+            background: rgba(255, 255, 255, 0.10); color: #F8FAFC;
+        }
+        .ny2027-btn-secondary:hover { background: rgba(255, 255, 255, 0.18); }
+
+        @media (max-width: 380px) {
+            .ny2027-card { padding: 42px 16px 18px; border-radius: 20px; }
+            .ny2027-close { top: 10px; right: 10px; width: 30px; height: 30px; }
+            .ny2027-thread-svg { width: 76px; height: 20px; }
+            .ny2027-year-row { gap: 8px; }
+            .ny2027-title { font-size: 21px; }
+            .ny2027-year-new { font-size: 21px; }
+        }
+        @media (orientation: landscape) and (max-height: 500px) {
+            .ny2027-card { padding: 16px 18px; max-width: 460px; }
+            .ny2027-title { font-size: 20px; margin-bottom: 4px; }
+            .ny2027-subtitle { font-size: 12px; margin-bottom: 8px; }
+            .ny2027-hint { margin-bottom: 10px; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .ny2027-overlay, .ny2027-card, .ny2027-thread-path { transition: none !important; }
+        }
