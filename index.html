@@ -656,11 +656,23 @@
             <path d="M0,10 C32,2 64,14 102,8 C144,1 182,13 224,7 C266,1 304,13 346,7 C388,1 436,12 480,6 L480,18 L0,18 Z" fill="url(#winterNavDriftGrad)"/>
         </svg>
         <svg class="winter-corner-drift" viewBox="0 0 80 20" preserveAspectRatio="none" aria-hidden="true">
-            <path d="M0,10 C18,2 34,14 52,7 C66,2 74,9 80,6 L80,20 L0,20 Z" fill="url(#winterNavDriftGrad)"/>
+            <defs>
+                <linearGradient id="winterCornerDriftGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#FFFFFF"/>
+                    <stop offset="100%" stop-color="#E2EEFF"/>
+                </linearGradient>
+            </defs>
+            <path d="M0,10 C18,2 34,14 52,7 C66,2 74,9 80,6 L80,20 L0,20 Z" fill="url(#winterCornerDriftGrad)"/>
         </svg>
         <svg class="winter-snowman" viewBox="0 0 32 38" width="26" height="31" aria-hidden="true">
-            <ellipse cx="16" cy="27" rx="10" ry="9" fill="url(#winterNavDriftGrad)"/>
-            <circle cx="16" cy="14" r="6.5" fill="url(#winterNavDriftGrad)"/>
+            <defs>
+                <linearGradient id="winterSnowmanGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#FFFFFF"/>
+                    <stop offset="100%" stop-color="#E2EEFF"/>
+                </linearGradient>
+            </defs>
+            <ellipse cx="16" cy="27" rx="10" ry="9" fill="url(#winterSnowmanGrad)"/>
+            <circle cx="16" cy="14" r="6.5" fill="url(#winterSnowmanGrad)"/>
             <circle cx="13.8" cy="12.8" r="1" fill="#1E293B"/>
             <circle cx="18.2" cy="12.8" r="1" fill="#1E293B"/>
             <polygon points="16,14 21,15 16,16" fill="#F97316"/>
@@ -746,8 +758,9 @@
         </div>
         <div class="entry-reader" style="flex:1; overflow-y:auto;">
             <div class="entry-reader-hero" id="m-hero">
-                <img id="m-img" style="display:none;">
+                <img id="m-img" style="display:none;" alt="Diary attachment">
                 <div class="hero-overlay"></div>
+                <span class="hero-zoom-hint"><i class="fas fa-expand"></i> Full Photo</span>
             </div>
             <div class="entry-reader-meta">
                 <div class="entry-reader-badge badge-mood" id="m-mood-badge"><i class="fas fa-sun"></i> Good</div>

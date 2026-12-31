@@ -1194,6 +1194,7 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
         }
         document.querySelectorAll('.view-section').forEach(v => { v.style.display = 'none'; v.classList.remove('active'); });
         const target = document.getElementById(`view-${name}`); if(target) { target.style.display = 'flex'; target.classList.add('active'); }
+        if (typeof updateScrollTopVisibility === 'function') updateScrollTopVisibility();
         document.querySelectorAll('.bar-icon').forEach(i => i.classList.remove('active'));
         const activeTabEl = document.getElementById(`tab-${name}`);
         if (activeTabEl) activeTabEl.classList.add('active');
@@ -1261,8 +1262,19 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
             // Hero image
             const hero = document.getElementById('m-hero');
             const img = document.getElementById('m-img');
-            if (e.image) { img.src = e.image; img.style.display = 'block'; hero.style.minHeight = '200px'; }
-            else { img.style.display = 'none'; hero.style.minHeight = '0'; }
+            if (e.image) {
+                img.src = e.image;
+                img.style.display = 'block';
+                hero.style.minHeight = '0';
+                hero.classList.add('has-image');
+                hero.onclick = () => openLightbox(e.image);
+            } else {
+                img.src = '';
+                img.style.display = 'none';
+                hero.style.minHeight = '0';
+                hero.classList.remove('has-image');
+                hero.onclick = null;
+            }
 
             // Mood badge
             const moodMap = { sun:{icon:'fa-sun',text:'Good Day',color:'#f39c12'}, cloud:{icon:'fa-cloud',text:'Okay Day',color:'#95a5a6'}, rain:{icon:'fa-cloud-rain',text:'Tough Day',color:'#3498db'} };
@@ -1311,6 +1323,10 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
                     <i class="fas fa-play ers-play"></i>
                 </div>`;
                 songContainer.style.display = 'block';
+                const isSameSongPlaying = currentSong && currentSong.videoId === e.song.videoId && (currentSong.startTime || 0) === (e.song.startTime || 0) && isMusicPlaying;
+                if (!isSameSongPlaying) {
+                    playSong(e.song);
+                }
             } else { songContainer.style.display = 'none'; }
 
             document.getElementById('read-modal').style.display = 'flex';
@@ -4416,10 +4432,19 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
         const active = document.querySelector('.view-section.active');
         if (active) active.scrollTo({ top: 0, behavior: 'smooth' });
     }
+    function updateScrollTopVisibility() {
+        const btn = document.getElementById('scroll-top');
+        if (!btn) return;
+        const active = document.querySelector('.view-section.active');
+        if (active && active.scrollTop > 300) {
+            btn.classList.add('visible');
+        } else {
+            btn.classList.remove('visible');
+        }
+    }
     // Show/hide scroll-to-top button
     function initScrollTopWatcher() {
         const sections = document.querySelectorAll('.view-section');
-        const btn = document.getElementById('scroll-top');
         let scrollTick = false;
         sections.forEach(section => {
             section.addEventListener('scroll', () => {
@@ -4427,10 +4452,8 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
                 scrollTick = true;
                 requestAnimationFrame(() => {
                     scrollTick = false;
-                    if (section.classList.contains('active') && section.scrollTop > 300) {
-                        btn.classList.add('visible');
-                    } else {
-                        btn.classList.remove('visible');
+                    if (section.classList.contains('active')) {
+                        updateScrollTopVisibility();
                     }
                 });
             }, { passive: true });

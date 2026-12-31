@@ -360,7 +360,7 @@
             .num-btn:hover { background: var(--theme-light); }
 
             /* --- Desktop Entry Reader --- */
-            .entry-reader-hero img { max-height: 400px; }
+            .entry-reader-hero img { max-height: 62vh; }
             .entry-reader-title { font-size: 28px; padding: 20px 40px 12px; }
             .entry-reader-body { padding: 0 40px 40px; font-size: 17px; line-height: 2; }
             .entry-reader-meta { padding: 24px 40px 0; }
@@ -585,7 +585,7 @@
         @keyframes viewFadeIn { from { opacity: 0; transform: translate3d(0, 8px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
 
         /* ENTRIES VIEW */
-        #view-entries.active { background: var(--sky-bg) center/cover no-repeat, var(--bg-body); }
+        #view-entries.active { background: var(--sky-bg) center center / cover no-repeat fixed, var(--bg-body); }
         .entry-list { padding-bottom: 20px; width: 100%; }
         
         /* PULL TO REFRESH */
@@ -1819,7 +1819,7 @@
             .entry-reader-body { padding: 0 16px 14px; font-size: 13px; line-height: 1.6; }
             .entry-reader-meta { padding: 8px 16px 0; }
             .entry-reader-badge { font-size: 10px; padding: 3px 8px; }
-            .entry-reader-hero img { max-height: 160px; }
+            .entry-reader-hero img { max-height: 55vh; }
             .paper-sheet { height: 96%; border-top-left-radius: 16px; border-top-right-radius: 16px; }
             .sheet-header { padding: 8px 14px; border-top-left-radius: 16px; border-top-right-radius: 16px; }
             .sheet-body { padding: 10px 16px; font-size: 13px; line-height: 1.6; }
@@ -1961,9 +1961,21 @@
 
         /* ===== ENHANCED ENTRY READER ===== */
         .entry-reader { padding: 0; }
-        .entry-reader-hero { position: relative; width: 100%; min-height: 60px; background: var(--theme-grad); }
-        .entry-reader-hero img { width: 100%; max-height: 280px; object-fit: cover; object-position: center 20%; display: block; }
-        .entry-reader-hero .hero-overlay { position: absolute; bottom: 0; left: 0; right: 0; height: 80px; background: linear-gradient(transparent, var(--paper-bg)); }
+        .entry-reader-hero { position: relative; width: 100%; min-height: 0; background: transparent; display: none; }
+        .entry-reader-hero.has-image { display: block; cursor: zoom-in; background: rgba(15, 23, 42, 0.04); }
+        [data-dark="true"] .entry-reader-hero.has-image { background: rgba(255, 255, 255, 0.04); }
+        .entry-reader-hero img { width: 100%; height: auto; max-height: 60vh; object-fit: contain; display: block; }
+        .entry-reader-hero .hero-overlay { display: none; }
+        .hero-zoom-hint {
+            position: absolute; bottom: 10px; right: 12px;
+            display: none; align-items: center; gap: 5px;
+            padding: 5px 10px; border-radius: 999px;
+            background: rgba(15, 23, 42, 0.65); color: #fff;
+            backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+            font-size: 11px; font-weight: 600; pointer-events: none;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+        }
+        .entry-reader-hero.has-image .hero-zoom-hint { display: inline-flex; }
         .entry-reader-meta { padding: 20px 24px 0; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
         .entry-reader-badge { display: inline-flex; align-items: center; gap: 5px; padding: 4px 12px; border-radius: 20px; font-size: 11px; font-weight: 600; }
         .badge-mood { background: var(--theme-light); color: var(--theme-color); }
@@ -2535,7 +2547,7 @@
             }
         }
         @media (min-width: 1024px) {
-            body.winter-active .bottom-bar { padding-left: 0; }
+            body.winter-active .bottom-bar { padding-left: 0; padding-bottom: 62px; }
             body.winter-active .winter-nav-drift { display: none !important; }
             body.winter-active .winter-corner-drift {
                 display: block;
@@ -2543,7 +2555,7 @@
                 bottom: 0;
                 left: 0;
                 width: 100%;
-                height: 16px;
+                height: 22px;
                 pointer-events: none;
                 z-index: 2;
                 filter: drop-shadow(0 -1px 3px rgba(37, 99, 235, 0.14));
@@ -2554,11 +2566,11 @@
             body.winter-active .winter-snowman {
                 display: block;
                 top: auto;
-                bottom: 8px;
+                bottom: 10px;
                 left: 50%;
-                margin-left: -13px;
-                width: 26px;
-                height: 31px;
+                margin-left: -17px;
+                width: 34px;
+                height: 40px;
                 opacity: 1;
                 visibility: visible;
             }
