@@ -360,7 +360,7 @@
 
         <div class="settings-section">
             <h3 class="settings-title">Security</h3>
-            <div class="settings-item">
+            <div class="settings-item" id="settings-app-lock">
                 <span>App Lock (PIN)</span>
                 <input type="password" id="lock-pin-input" class="auth-input" placeholder="4-digit PIN" style="width:100px; margin:0; padding:8px;" maxlength="4">
                 <button class="auth-btn" id="lock-toggle-btn" style="flex:none; width:auto; padding:8px 15px;" onclick="handleLockAction()">Set</button>
@@ -719,7 +719,7 @@
 
 <div id="ios-popup" class="ios-popup"><h3 id="popup-title">Notification</h3><p id="popup-msg"></p><div class="popup-btn" onclick="closePopup()">OK</div></div>
 
-<audio id="bg-music" loop src="background-music.mp3"></audio>
+<audio id="bg-music" loop preload="none" src="background-music.mp3"></audio>
 
 
 <!-- Song Note Modal -->
@@ -742,11 +742,16 @@
 
 <!-- Interactive Tutorial Walkthrough -->
 <div class="tut-wt-overlay" id="tut-wt-overlay"></div>
+<div class="tut-wt-spotlight-ring" id="tut-wt-spotlight-ring"></div>
 <div class="tut-wt-avatar-wrap" id="tut-wt-avatar-wrap">
     <img class="tut-wt-avatar-img" id="tut-wt-avatar" src="imgs/mitsuha/mitsuha-img-1.png" alt="Chibi Mitsuha">
     <div class="tut-wt-bubble" id="tut-wt-bubble">
+        <div class="tut-wt-progress" id="tut-wt-progress"></div>
         <div class="tut-wt-bubble-text" id="tut-wt-text"></div>
-        <button class="tut-wt-btn" id="tut-wt-btn">Next</button>
+        <div class="tut-wt-actions">
+            <button class="tut-wt-btn" id="tut-wt-btn">Next</button>
+            <button class="tut-wt-skip" id="tut-wt-skip" type="button">Skip</button>
+        </div>
     </div>
 </div>
 

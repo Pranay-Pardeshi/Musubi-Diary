@@ -76,13 +76,26 @@ function notifyClients() {
     }, 120);
 }
 
-// Watch directory recursively for file edits
+// Watch directory recursively for real file edits (verified by mtimeMs + size)
+const WATCHED_EXTS = new Set(['.html', '.css', '.js', '.json', '.png', '.jpg', '.jpeg', '.svg']);
+const fileFingerprints = new Map();
+
 try {
     fs.watch(ROOT_DIR, { recursive: true }, (eventType, filename) => {
         if (!filename) return;
-        // Ignore internal or hidden files
-        if (filename.includes('.git') || filename.includes('dev-server.js') || filename.endsWith('.tmp')) return;
-        notifyClients();
+        const norm = filename.replace(/\\/g, '/');
+        if (norm.startsWith('.git') || norm.includes('/.git') || norm === 'dev-server.js' || norm.endsWith('.tmp')) return;
+        const ext = path.extname(norm).toLowerCase();
+        if (!WATCHED_EXTS.has(ext)) return;
+
+        const fullPath = path.join(ROOT_DIR, filename);
+        fs.stat(fullPath, (err, stats) => {
+            if (err || !stats.isFile()) return;
+            const fp = `${stats.mtimeMs}:${stats.size}`;
+            if (fileFingerprints.get(fullPath) === fp) return;
+            fileFingerprints.set(fullPath, fp);
+            notifyClients();
+        });
     });
     console.log(`[Musubi Live] 👁️ Watching ${ROOT_DIR} for real-time changes...`);
 } catch (err) {

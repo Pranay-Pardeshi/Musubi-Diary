@@ -306,6 +306,12 @@ const firebaseConfig = {
     }
 
     function devBootUser(user) {
+        // Avoid duplicate boot for the exact same already-active dev user
+        const authEl = document.getElementById('auth-overlay');
+        if (currentUser && currentUser.isDev && currentUser.uid === user.uid && authEl && authEl.style.display === 'none') {
+            return;
+        }
+
         currentUser = { ...user, isDev: true };
         localStorage.setItem('musubi_dev_active', 'true');
         localStorage.setItem('musubi_dev_current_user', JSON.stringify(currentUser));
@@ -347,11 +353,24 @@ const firebaseConfig = {
         checkSwap();
         renderCalendar();
         renderConnectionUI();
+        if (typeof updateLockUI === 'function') updateLockUI();
         updateDiaryDate();
         initDraftAutoSave();
         loadEntries();
         loadPlaylists();
         updateDevUI();
+
+        // 6. Auto-start main tutorial ONLY for first-time logged-in experience
+        if (!localStorage.getItem('mainTutorialDone')) {
+            clearTimeout(window._tutAutoTimer);
+            window._tutAutoTimer = setTimeout(() => {
+                if (currentUser && !document.body.classList.contains('tutorial-active')) {
+                    showTutorial('main');
+                }
+            }, 650);
+        } else {
+            maybeShowDailyTearOff();
+        }
     }
 
     function devCreateCustomAccount() {
@@ -648,7 +667,31 @@ const firebaseConfig = {
     function getIST() { 
         return new Date(new Date().toLocaleString("en-US", {timeZone: "Asia/Kolkata"}));
     }
-    function tearPage(el) { el.classList.add('torn-off'); setTimeout(() => document.getElementById('tear-off-overlay').style.display='none', 800); }
+    function getTodayTearKey() {
+        const d = getIST();
+        return `musubi_tear_seen_${d.getFullYear()}_${d.getMonth() + 1}_${d.getDate()}`;
+    }
+    function maybeShowDailyTearOff() {
+        if (!currentUser) return;
+        if (document.body.classList.contains('tutorial-active')) return;
+        const lockEl = document.getElementById('lock-screen');
+        if (lockEl && lockEl.style.display === 'flex') return;
+        const introEl = document.getElementById('cinematic-overlay');
+        if (introEl && introEl.style.display === 'flex') return;
+        if (localStorage.getItem(getTodayTearKey()) === 'true') return;
+        const tearEl = document.getElementById('tear-off-overlay');
+        const paper = tearEl ? tearEl.querySelector('.calendar-paper') : null;
+        if (paper) paper.classList.remove('torn-off');
+        if (tearEl) tearEl.style.display = 'flex';
+    }
+    function tearPage(el) {
+        el.classList.add('torn-off');
+        localStorage.setItem(getTodayTearKey(), 'true');
+        setTimeout(() => {
+            const tearEl = document.getElementById('tear-off-overlay');
+            if (tearEl) tearEl.style.display = 'none';
+        }, 800);
+    }
 
     // --- INTRO SEQUENCE ---
     function playIntroSequence(role) {
@@ -704,8 +747,10 @@ const firebaseConfig = {
             overlay.style.display = 'none';
             document.getElementById('intro-iframe').src = ""; // Stop video
             // Auto-show tutorial for new users after intro finishes
-            if (!localStorage.getItem('tutorialDone')) {
-                setTimeout(showTutorial, 800);
+            if (!localStorage.getItem('mainTutorialDone')) {
+                setTimeout(() => showTutorial('main'), 600);
+            } else {
+                maybeShowDailyTearOff();
             }
         }, 2000); // Match CSS transition
     }
@@ -747,6 +792,11 @@ const firebaseConfig = {
                 sessionStorage.setItem('unlocked', 'true');
                 currentPin = ""; 
                 updatePinDots();
+                if (!localStorage.getItem('mainTutorialDone')) {
+                    setTimeout(() => showTutorial('main'), 600);
+                } else {
+                    maybeShowDailyTearOff();
+                }
             } else { 
                 showToast("Wrong PIN", "error"); 
                 currentPin = ""; 
@@ -1175,16 +1225,20 @@ const firebaseConfig = {
                         playIntroSequence(currentUser.role);
                         sessionStorage.removeItem('justSignedUp');
                         // Tutorial will be triggered after intro ends
-                    } else if (!localStorage.getItem('mainTutorialDone')) {
-                        // Returning user who hasn't completed tutorial yet
-                        setTimeout(() => showTutorial('main'), 1500);
+                    } else if (!localStorage.getItem('mainTutorialDone') && (!lock || sessionStorage.getItem('unlocked'))) {
+                        // First-time user who hasn't completed main tutorial yet (and not blocked by lock screen)
+                        clearTimeout(window._tutAutoTimer);
+                        window._tutAutoTimer = setTimeout(() => {
+                            if (currentUser && !document.body.classList.contains('tutorial-active')) {
+                                showTutorial('main');
+                            }
+                        }, 900);
+                    } else if (!lock || sessionStorage.getItem('unlocked')) {
+                        maybeShowDailyTearOff();
                     }
                 } else {
                     l.style.display = 'none'; a.style.display = 'flex';
                     document.getElementById('app-container').classList.add('auth-visible');
-                    if (!localStorage.getItem('authTutorialDone')) {
-                        setTimeout(() => showTutorial('auth'), 1000);
-                    }
                 }
             }, err => {
                 console.error("Profile Sync Error:", err);
@@ -1194,9 +1248,8 @@ const firebaseConfig = {
         } else { 
             l.style.display = 'none'; a.style.display = 'flex'; a.style.opacity = '1';
             document.getElementById('app-container').classList.add('auth-visible');
-            if (!localStorage.getItem('authTutorialDone')) {
-                setTimeout(() => showTutorial('auth'), 1000);
-            }
+            const tearEl = document.getElementById('tear-off-overlay');
+            if (tearEl) tearEl.style.display = 'none';
         }
     });
 
@@ -1438,9 +1491,15 @@ const firebaseConfig = {
         }
         document.querySelectorAll('.view-section').forEach(v => { v.style.display = 'none'; v.classList.remove('active'); });
         const target = document.getElementById(`view-${name}`); if(target) { target.style.display = 'flex'; target.classList.add('active'); }
-        document.querySelectorAll('.bar-icon').forEach(i => i.classList.remove('active')); document.getElementById(`tab-${name}`).classList.add('active');
+        document.querySelectorAll('.bar-icon').forEach(i => i.classList.remove('active'));
+        const activeTabEl = document.getElementById(`tab-${name}`);
+        if (activeTabEl) activeTabEl.classList.add('active');
         const segIdx = {'entries':0, 'calendar':1, 'diary':2}[name];
-        if(segIdx !== undefined) { document.querySelectorAll('.segment').forEach(s => s.classList.remove('active')); document.querySelectorAll('.segment')[segIdx].classList.add('active'); }
+        document.querySelectorAll('.segment').forEach((s, idx) => {
+            const isSel = (segIdx !== undefined && idx === segIdx);
+            s.classList.toggle('active', isSel);
+            s.setAttribute('aria-selected', isSel ? 'true' : 'false');
+        });
         if(name === 'entries') loadEntries(); if(name === 'calendar') renderCalendar(); if(name === 'music') initMusic(); if(name === 'gallery') {
             const g = document.getElementById('gallery-container'); g.innerHTML = '';
             const gc = document.getElementById('gallery-count');
@@ -2034,16 +2093,6 @@ const firebaseConfig = {
     let isPreviewingSnippet = false;
     let _spectatorLoadingVideo = false; // Guard flag to prevent state-change fights during spectator video load
 
-    function onPlayerStateChange(event) {
-        if (isPreviewingSnippet) return;
-        if (event.data === YT.PlayerState.ENDED) {
-            if (isSpectating) { /* Wait for partner's next song via sync */ return; }
-            if (repeatMode === 2) { ytPlayer.seekTo(0); ytPlayer.playVideo(); }
-            else if (musicQueueIndex < musicQueue.length - 1) playNext();
-            else if (repeatMode === 1) { musicQueueIndex = 0; playSongFromQueue(); }
-            else { isMusicPlaying = false; updatePlayerUI(); stopProgress(); try { stopBroadcast(); } catch(e) {} }
-        }
-
     window.setPlayerMode = function(mode) {
         const togglePill = document.querySelector('.fp-toggle-pill');
         const btnSong = document.getElementById('btn-song');
@@ -2067,6 +2116,16 @@ const firebaseConfig = {
             artworkImg.classList.remove('hidden-mode');
         }
     };
+
+    function onPlayerStateChange(event) {
+        if (isPreviewingSnippet) return;
+        if (event.data === YT.PlayerState.ENDED) {
+            if (isSpectating) { /* Wait for partner's next song via sync */ return; }
+            if (repeatMode === 2) { ytPlayer.seekTo(0); ytPlayer.playVideo(); }
+            else if (musicQueueIndex < musicQueue.length - 1) playNext();
+            else if (repeatMode === 1) { musicQueueIndex = 0; playSongFromQueue(); }
+            else { isMusicPlaying = false; updatePlayerUI(); stopProgress(); try { stopBroadcast(); } catch(e) {} }
+        }
         if (event.data === YT.PlayerState.PLAYING) {
             isMusicPlaying = true; updatePlayerUI(); startProgress();
             // If spectating and partner has paused, re-pause to stay in sync
@@ -3612,250 +3671,448 @@ const firebaseConfig = {
 
     // ===== INTERACTIVE TUTORIAL WALKTHROUGH ENGINE =====
     const authTutSteps = [
-        { img: 'imgs/mitsuha/mitsuha-img-1.png', text: "Welcome to Musubi Diary! I'm Mitsuha. Are you ready to connect our timelines? Let's start by logging in!", action: 'next', btnLabel: 'Next' },
-        { img: 'imgs/taki/taki-img-1.png', text: "I'm Taki! If you don't have an account yet, just type your email and password, then click Sign Up.", action: 'next', btnLabel: 'Next' },
-        { img: 'imgs/mitsuha/mitsuha-img-5.png', text: "After you sign in, you'll get an Invite Code. Share it with your partner to pair your accounts! ✨", action: 'finish', btnLabel: 'Got it!' }
+        { img: 'imgs/mitsuha/mitsuha-img-1.png', text: "Welcome to Musubi Diary! I'm Mitsuha. Ready to connect our timelines? Start by signing in or picking a role!", action: 'next', btnLabel: 'Next', target: '.role-selector' },
+        { img: 'imgs/taki/taki-img-1.png', text: "I'm Taki! Enter your email and password, or use Google / Dev Quick Login to jump right in.", action: 'next', btnLabel: 'Next', target: '.auth-btn-group' },
+        { img: 'imgs/mitsuha/mitsuha-img-5.png', text: "Once inside, you'll get an Invite Code in Settings to pair with your partner! ✨", action: 'finish', btnLabel: 'Got it!' }
     ];
 
+    function _tutEnsureDemoMusic() {
+        const mini = document.getElementById('mini-player');
+        if (mini) mini.classList.remove('hidden');
+        if (currentSong) {
+            if (mini) mini.classList.add('active');
+            document.body.classList.add('mini-player-visible');
+            updatePlayerUI();
+            return;
+        }
+        const firstTrack = document.querySelector('#trending-row .chart-row');
+        if (firstTrack && firstTrack.dataset && firstTrack.dataset.song) {
+            try {
+                playSong(JSON.parse(firstTrack.dataset.song));
+                return;
+            } catch (e) {}
+        }
+        // Fallback demo track so mini-player & full-player always showcase cleanly
+        playSong({
+            videoId: 'a2GujJZfXpg',
+            title: 'Sparkle (Your Name OST)',
+            channelTitle: 'RADWIMPS',
+            thumbnail: 'https://i.ytimg.com/vi/a2GujJZfXpg/hqdefault.jpg'
+        });
+    }
+
     const mainTutSteps = [
-        { img: 'imgs/mitsuha/mitsuha-img-1.png', text: "Yay, you're in! Let me show you around our diary.", action: 'next', btnLabel: 'Next' },
-        
-        // DIARY
-        { img: 'imgs/taki/taki-img-1.png', text: "This is the Diary. Tap the Pen icon down here to write a new memory.", action: 'next', btnLabel: 'Next', target: '#nav-diary', preAction: () => { if(typeof switchTab==='function') switchTab('entries'); } },
-        { img: 'imgs/mitsuha/mitsuha-img-3.png', text: "Don't forget to tell me how your day was by picking a weather mood! ☀️", action: 'next', btnLabel: 'Next', target: '.diary-mood-section' },
-        
+        {
+            img: 'imgs/mitsuha/mitsuha-img-1.png',
+            text: "Yay, you're in! Let me give you a quick tour of Musubi Diary.",
+            action: 'next', btnLabel: 'Let\'s Go',
+            preAction: () => { if (typeof closeFullPlayer === 'function') closeFullPlayer(); if (typeof switchTab === 'function') switchTab('entries'); }
+        },
+        // ENTRIES TIMELINE
+        {
+            img: 'imgs/taki/taki-img-1.png',
+            text: "This is your Timeline! Every memory written by you or your partner shows up here.",
+            action: 'next', btnLabel: 'Next',
+            target: '#tab-entries',
+            preAction: () => { if (typeof switchTab === 'function') switchTab('entries'); }
+        },
+        // WRITE DIARY TAB
+        {
+            img: 'imgs/mitsuha/mitsuha-img-2.png',
+            text: "Tap the Pen icon anytime to open the Diary editor and write a new memory.",
+            action: 'next', btnLabel: 'Next',
+            target: '#tab-diary',
+            preAction: () => { if (typeof switchTab === 'function') switchTab('entries'); }
+        },
+        // DIARY MOOD & ATTACHMENTS
+        {
+            img: 'imgs/taki/taki-img-3.png',
+            text: "Pick a weather mood for your day and attach voice notes, photos, or even a song! ☀️",
+            action: 'next', btnLabel: 'Next',
+            target: '.diary-header-section',
+            preAction: () => { if (typeof switchTab === 'function') switchTab('diary'); }
+        },
         // CALENDAR
-        { img: 'imgs/taki/taki-img-2.png', text: "Over in the Calendar, you can see all our past memories organized by date.", action: 'next', btnLabel: 'Next', target: '#nav-calendar', preAction: () => { if(typeof switchTab==='function') switchTab('calendar'); } },
-        
+        {
+            img: 'imgs/mitsuha/mitsuha-img-4.png',
+            text: "Over in the Calendar, all your past memories are marked by mood color on their dates.",
+            action: 'next', btnLabel: 'Next',
+            target: '#view-calendar .calendar-card',
+            preAction: () => { if (typeof switchTab === 'function') switchTab('calendar'); }
+        },
         // GALLERY
-        { img: 'imgs/mitsuha/mitsuha-img-5.png', text: "The Gallery keeps all the photos we've ever shared in one place! 📸", action: 'next', btnLabel: 'Next', target: '#nav-gallery', preAction: () => { if(typeof switchTab==='function') switchTab('gallery'); } },
-
-        // MUSIC
-        { img: 'imgs/taki/taki-img-1.png', text: "Now let's go to the Music tab. I'll put on a song for us!", action: 'next', btnLabel: 'Next', target: '#nav-music', preAction: () => { 
-            if(typeof switchTab==='function') switchTab('music'); 
-            setTimeout(() => {
-                var firstTrack = document.querySelector('.trending-track');
-                if (firstTrack) firstTrack.click();
-            }, 500);
-        } },
-        { img: 'imgs/mitsuha/mitsuha-img-5.png', text: "Awesome! You can see the Trending Now charts right here.", action: 'next', btnLabel: 'Next', target: '.charts-container' },
-        { img: 'imgs/taki/taki-img-5.png', text: "Click on the mini player at the bottom to open the full music player.", action: 'next', btnLabel: 'Next', target: '#mini-player' },
-        
-        // FULL PLAYER
-        { img: 'imgs/mitsuha/mitsuha-img-3.png', text: "You can toggle between Song and Video mode using the pill at the top! 🎵", action: 'next', btnLabel: 'Next', target: '#player-view-toggle', preAction: () => { document.getElementById('full-player').classList.add('active'); document.getElementById('mini-player').classList.add('hidden'); } },
-        { img: 'imgs/taki/taki-img-8.png', text: "If we both open the app, we can listen together in Spectator Mode!", action: 'next', btnLabel: 'Next', target: '#btn-spectator' },
-        
-        // CHAT
-        { img: 'imgs/mitsuha/mitsuha-img-1.png', text: "Tap the Chat tab to send me real-time messages. 💬", action: 'next', btnLabel: 'Next', target: '#nav-chat', preAction: () => { document.getElementById('full-player').classList.remove('active'); document.getElementById('mini-player').classList.remove('hidden'); if(typeof switchTab==='function') switchTab('chat'); } },
-
-        // SETTINGS (Lock)
-        { img: 'imgs/taki/taki-img-1.png', text: "Finally, in Settings, you can enable the App Lock to keep our diary completely private. 🔒", action: 'next', btnLabel: 'Next', target: '#nav-settings', preAction: () => { if(typeof switchTab==='function') switchTab('settings'); } },
-
-        { img: 'imgs/mitsuha/mitsuha-img-11.png', text: "That's it! Remember, we swap bodies every day at midnight. Have fun! ✨ 💕", action: 'finish', btnLabel: 'Finish', preAction: () => { if(typeof switchTab==='function') switchTab('entries'); } }
+        {
+            img: 'imgs/taki/taki-img-5.png',
+            text: "The Gallery keeps every photo from your shared timeline organized in one place! 📸",
+            action: 'next', btnLabel: 'Next',
+            target: '#tab-gallery',
+            preAction: () => { if (typeof switchTab === 'function') switchTab('gallery'); }
+        },
+        // MUSIC TAB + AUTO-PLAY
+        {
+            img: 'imgs/mitsuha/mitsuha-img-5.png',
+            text: "Welcome to Music! Let's start a song from Trending Now so you can try the player. 🎵",
+            action: 'next', btnLabel: 'Next',
+            target: '.music-header',
+            preAction: () => {
+                if (typeof switchTab === 'function') switchTab('music');
+                setTimeout(() => { _tutEnsureDemoMusic(); }, 250);
+            }
+        },
+        // MINI PLAYER
+        {
+            img: 'imgs/taki/taki-img-5.png',
+            text: "Your music stays playing in this Mini Player while you write. Tap it to expand the Full Player!",
+            action: 'next', btnLabel: 'Next',
+            target: '#mini-player',
+            preAction: () => {
+                if (typeof closeFullPlayer === 'function') closeFullPlayer();
+                _tutEnsureDemoMusic();
+            }
+        },
+        // FULL PLAYER: SONG / VIDEO TOGGLE
+        {
+            img: 'imgs/mitsuha/mitsuha-img-3.png',
+            text: "Inside the Full Player, switch cleanly between Album Art and Music Video mode using this pill!",
+            action: 'next', btnLabel: 'Next',
+            target: '.fp-toggle-pill',
+            preAction: () => {
+                _tutEnsureDemoMusic();
+                if (typeof openFullPlayer === 'function') openFullPlayer();
+            }
+        },
+        // FULL PLAYER: EXTRA TOOLS & SPECTATOR MODE
+        {
+            img: 'imgs/taki/taki-img-8.png',
+            text: "Like tracks, open live synced lyrics, or leave song notes — and when your partner plays a song, tap the Listening Together bar to sync in Spectator Mode!",
+            action: 'next', btnLabel: 'Next',
+            target: '.fp-extra',
+            preAction: () => {
+                _tutEnsureDemoMusic();
+                if (typeof openFullPlayer === 'function') openFullPlayer();
+            }
+        },
+        // SETTINGS: PARTNER CONNECTION
+        {
+            img: 'imgs/mitsuha/mitsuha-img-6.png',
+            text: "In Settings, generate or enter an Invite Code to pair your accounts and send surprise notifications! 💌",
+            action: 'next', btnLabel: 'Next',
+            target: '#connect-section',
+            preAction: () => {
+                if (typeof closeFullPlayer === 'function') closeFullPlayer();
+                if (typeof switchTab === 'function') switchTab('settings');
+            }
+        },
+        // SETTINGS: APP LOCK PIN
+        {
+            img: 'imgs/taki/taki-img-1.png',
+            text: "You can also set a 4-digit App Lock PIN right here to keep your diary completely private. 🔒",
+            action: 'next', btnLabel: 'Next',
+            target: '#settings-app-lock',
+            preAction: () => {
+                if (typeof closeFullPlayer === 'function') closeFullPlayer();
+                if (typeof switchTab === 'function') switchTab('settings');
+            }
+        },
+        // FINISH
+        {
+            img: 'imgs/mitsuha/mitsuha-img-11.png',
+            text: "You're all set! Remember, we swap perspectives every day at midnight. Enjoy Musubi Diary! ✨ 💕",
+            action: 'finish', btnLabel: 'Finish',
+            preAction: () => {
+                if (typeof closeFullPlayer === 'function') closeFullPlayer();
+                if (typeof switchTab === 'function') switchTab('entries');
+            }
+        }
     ];
 
     let currentTutSteps = [];
     let currentTutType = 'main';
     let tutWtIndex = 0;
-    let _tutWtClickHandler = null;
     let _tutWtBlockHandler = null;
-    let _tutWtPrevSpotlight = null;
-    let _tutWtElevated = [];
+    let _tutWtCurrentTarget = null;
+    let _tutWtLayoutHandler = null;
+    let _tutStepAdvanceLock = false;
 
     function showTutorial(type = 'main') {
+        clearTimeout(window._tutAutoTimer);
         currentTutType = type;
         currentTutSteps = type === 'auth' ? authTutSteps : mainTutSteps;
         tutWtIndex = 0;
+        _tutStepAdvanceLock = false;
+
+        document.body.classList.add('tutorial-active');
         document.getElementById('tut-wt-overlay').classList.add('active');
         document.getElementById('tut-wt-avatar-wrap').classList.add('active');
+
+        if (!_tutWtLayoutHandler) {
+            _tutWtLayoutHandler = () => {
+                if (_tutWtCurrentTarget && document.body.classList.contains('tutorial-active')) {
+                    _tutWtPositionElements(_tutWtCurrentTarget);
+                }
+            };
+            window.addEventListener('resize', _tutWtLayoutHandler, { passive: true });
+            window.addEventListener('scroll', _tutWtLayoutHandler, true);
+        }
+
         _renderTutWtStep();
     }
 
     function closeTutorial() {
         _tutWtClearSpotlight();
         _tutWtRemoveClickListener();
-        document.getElementById('tut-wt-overlay').classList.remove('active');
-        document.getElementById('tut-wt-avatar-wrap').classList.remove('active');
+        if (_tutWtLayoutHandler) {
+            window.removeEventListener('resize', _tutWtLayoutHandler);
+            window.removeEventListener('scroll', _tutWtLayoutHandler, true);
+            _tutWtLayoutHandler = null;
+        }
+        document.body.classList.remove('tutorial-active');
+        const overlay = document.getElementById('tut-wt-overlay');
+        const wrap = document.getElementById('tut-wt-avatar-wrap');
+        if (overlay) { overlay.classList.remove('active', 'has-spotlight'); }
+        if (wrap) { wrap.classList.remove('active'); }
+
         if (currentTutType === 'auth') {
             localStorage.setItem('authTutorialDone', 'true');
         } else {
             localStorage.setItem('mainTutorialDone', 'true');
+            if (typeof closeFullPlayer === 'function') closeFullPlayer();
+            if (currentUser && typeof switchTab === 'function') switchTab('entries');
         }
     }
 
     function _tutWtClearSpotlight() {
-        if (_tutWtPrevSpotlight) {
-            _tutWtPrevSpotlight.classList.remove('tut-wt-spotlight');
-            _tutWtPrevSpotlight = null;
-        }
-        document.querySelectorAll('.tut-wt-spotlight').forEach(el => el.classList.remove('tut-wt-spotlight'));
-        
-        // Remove elevated ancestors
-        _tutWtElevated.forEach(function(el) {
-            el.classList.remove('tut-wt-elevated');
-            if (el._tutOrigContain !== undefined) { el.style.contain = el._tutOrigContain; delete el._tutOrigContain; }
-            if (el._tutOrigContentVis !== undefined) { el.style.contentVisibility = el._tutOrigContentVis; delete el._tutOrigContentVis; }
-            if (el._tutOrigOverflow !== undefined) { el.style.overflow = el._tutOrigOverflow; delete el._tutOrigOverflow; }
-        });
-        _tutWtElevated = [];
+        _tutWtCurrentTarget = null;
+        const ring = document.getElementById('tut-wt-spotlight-ring');
+        if (ring) ring.classList.remove('active');
+        const overlay = document.getElementById('tut-wt-overlay');
+        if (overlay) overlay.classList.remove('has-spotlight');
     }
 
     function _tutWtRemoveClickListener() {
-        if (_tutWtClickHandler) {
-            document.removeEventListener('click', _tutWtClickHandler, true);
-            _tutWtClickHandler = null;
-        }
         if (_tutWtBlockHandler) {
             document.removeEventListener('click', _tutWtBlockHandler, true);
             _tutWtBlockHandler = null;
         }
     }
 
-    // Walk up ancestors and elevate any that create stacking contexts
-    function _tutWtElevateAncestors(el) {
-        var node = el.parentElement;
-        while (node && node !== document.body && node !== document.documentElement) {
-            var style = getComputedStyle(node);
-            var needsElevation = false;
+    function _tutWtAdvanceStep() {
+        if (_tutStepAdvanceLock) return;
+        _tutStepAdvanceLock = true;
+        setTimeout(() => { _tutStepAdvanceLock = false; }, 220);
 
-            // Check for stacking context triggers
-            if (style.zIndex !== 'auto' && style.position !== 'static') needsElevation = true;
-            if (style.backdropFilter && style.backdropFilter !== 'none') needsElevation = true;
-            if (style.webkitBackdropFilter && style.webkitBackdropFilter !== 'none') needsElevation = true;
-            if (style.transform && style.transform !== 'none') needsElevation = true;
-            if (style.isolation === 'isolate') needsElevation = true;
-            if (style.contain === 'paint' || style.contain === 'layout' || style.contain === 'strict' || style.contain === 'content') needsElevation = true;
-            if (style.opacity !== '1') needsElevation = true;
-            // overflow:hidden clips spotlighted children
-            if (style.overflow === 'hidden' || style.overflowX === 'hidden' || style.overflowY === 'hidden') needsElevation = true;
+        if (tutWtIndex + 1 >= currentTutSteps.length) {
+            closeTutorial();
+        } else {
+            tutWtIndex++;
+            _renderTutWtStep();
+        }
+    }
 
-            if (needsElevation) {
-                // Store original inline styles to restore later
-                node._tutOrigContain = node.style.contain;
-                node._tutOrigContentVis = node.style.contentVisibility;
-                node._tutOrigOverflow = node.style.overflow;
-                // Remove contain/content-visibility/overflow that trap z-index or clip
-                node.style.contain = 'none';
-                node.style.contentVisibility = 'visible';
-                node.style.overflow = 'visible';
-                node.classList.add('tut-wt-elevated');
-                _tutWtElevated.push(node);
+    function _tutWtPositionElements(targetEl) {
+        var wrapEl = document.getElementById('tut-wt-avatar-wrap');
+        var ringEl = document.getElementById('tut-wt-spotlight-ring');
+        var overlayEl = document.getElementById('tut-wt-overlay');
+        if (!wrapEl) return;
+
+        wrapEl.classList.remove('tut-wt-pos-left', 'tut-wt-pos-right', 'tut-wt-pos-top', 'tut-wt-pos-bottom', 'tut-wt-compact-row');
+
+        var screenW = window.innerWidth;
+        var screenH = window.innerHeight;
+        var isDesktop = screenW >= 1024;
+        var isSmall = screenW <= 520;
+        var safeLeft = isDesktop ? 92 : 12;
+        var safeRight = 14;
+        var safeTop = isDesktop ? 56 : 16;
+        var safeBottom = isDesktop ? 28 : 84;
+
+        var rect = null;
+        if (targetEl) {
+            var r = targetEl.getBoundingClientRect();
+            if (r.width > 0 && r.height > 0) rect = r;
+        }
+
+        if (rect && ringEl && overlayEl) {
+            var pad = 6;
+            var computedRadius = getComputedStyle(targetEl).borderRadius;
+            ringEl.style.top = Math.max(2, rect.top - pad) + 'px';
+            ringEl.style.left = Math.max(2, rect.left - pad) + 'px';
+            ringEl.style.width = Math.min(screenW - 4, rect.width + pad * 2) + 'px';
+            ringEl.style.height = Math.min(screenH - 4, rect.height + pad * 2) + 'px';
+            ringEl.style.borderRadius = (computedRadius && computedRadius !== '0px') ? computedRadius : '14px';
+            ringEl.classList.add('active');
+            overlayEl.classList.add('has-spotlight');
+        } else {
+            if (ringEl) ringEl.classList.remove('active');
+            if (overlayEl) overlayEl.classList.remove('has-spotlight');
+        }
+
+        if (rect) {
+            var targetCenterX = rect.left + rect.width / 2;
+            var targetCenterY = rect.top + rect.height / 2;
+
+            // Decide orientation BEFORE measuring offsetWidth/offsetHeight so flex-direction is accurate
+            var posLeftSide = targetCenterX > screenW / 2;
+            var spaceAbove = rect.top - safeTop;
+            var spaceBelow = (screenH - safeBottom) - rect.bottom;
+            var isBottomTarget = rect.bottom > screenH - 135;
+            var placeTop = isBottomTarget || (spaceAbove > spaceBelow && targetCenterY > screenH * 0.42);
+
+            wrapEl.classList.add(posLeftSide ? 'tut-wt-pos-left' : 'tut-wt-pos-right');
+            wrapEl.classList.add(placeTop ? 'tut-wt-pos-top' : 'tut-wt-pos-bottom');
+
+            void wrapEl.offsetHeight;
+            var wrapW = wrapEl.offsetWidth || (isSmall ? Math.min(310, screenW - 24) : 440);
+            var wrapH = wrapEl.offsetHeight || 200;
+
+            // On small screens, if vertical stacking doesn't fit cleanly below target, switch to compact side-by-side row
+            if (isSmall && !placeTop && (rect.bottom + 14 + wrapH > screenH - safeBottom)) {
+                wrapEl.classList.add('tut-wt-compact-row');
+                void wrapEl.offsetHeight;
+                wrapW = wrapEl.offsetWidth || Math.min(350, screenW - 24);
+                wrapH = wrapEl.offsetHeight || 145;
             }
-            node = node.parentElement;
+
+            var targetLeft = posLeftSide ? safeLeft : (screenW - safeRight - wrapW);
+            targetLeft = Math.max(safeLeft, Math.min(targetLeft, screenW - safeRight - wrapW));
+
+            var targetTop;
+            if (placeTop) {
+                // Keep a crisp 18px gap above the highlighted element
+                targetTop = Math.max(safeTop, rect.top - 18 - wrapH);
+            } else {
+                // Keep a crisp 18px gap below the highlighted element
+                targetTop = Math.max(safeTop, Math.min(rect.bottom + 18, screenH - safeBottom - wrapH));
+            }
+
+            wrapEl.style.left = Math.round(targetLeft) + 'px';
+            wrapEl.style.top = Math.round(targetTop) + 'px';
+            wrapEl.style.right = 'auto';
+            wrapEl.style.bottom = 'auto';
+        } else {
+            wrapEl.classList.add('tut-wt-pos-right', 'tut-wt-pos-bottom');
+            void wrapEl.offsetHeight;
+            var defW = wrapEl.offsetWidth || (isSmall ? Math.min(310, screenW - 24) : 440);
+            var defH = wrapEl.offsetHeight || 200;
+
+            var defLeft = Math.max(safeLeft, Math.round((screenW - defW) / 2));
+            if (isDesktop) defLeft = Math.max(safeLeft, screenW - safeRight - defW);
+            var defTop = Math.max(safeTop, screenH - safeBottom - defH);
+
+            wrapEl.style.left = defLeft + 'px';
+            wrapEl.style.top = defTop + 'px';
+            wrapEl.style.right = 'auto';
+            wrapEl.style.bottom = 'auto';
         }
     }
 
     function _renderTutWtStep() {
         var step = currentTutSteps[tutWtIndex];
-        if (!step) return;
+        if (!step) { closeTutorial(); return; }
 
         // Auto-navigate UI if needed so user doesn't get stuck
         if (typeof step.preAction === 'function') {
-            step.preAction();
+            try { step.preAction(); } catch (e) { console.warn('Tutorial preAction warning:', e); }
         }
 
         var avatarImg = document.getElementById('tut-wt-avatar');
         var textEl = document.getElementById('tut-wt-text');
+        var progressEl = document.getElementById('tut-wt-progress');
         var btnEl = document.getElementById('tut-wt-btn');
+        var skipEl = document.getElementById('tut-wt-skip');
         var bubbleEl = document.getElementById('tut-wt-bubble');
 
-        // Clear previous spotlight & listeners
         _tutWtClearSpotlight();
         _tutWtRemoveClickListener();
 
-        // Set avatar image with bounce
+        // Update character image & alt cleanly
         avatarImg.src = step.img;
+        avatarImg.alt = step.img.includes('taki') ? 'Chibi Taki' : 'Chibi Mitsuha';
         avatarImg.style.animation = 'none';
         void avatarImg.offsetWidth;
-        avatarImg.style.animation = 'tutBounce 0.6s cubic-bezier(0.34, 1.56, 0.64, 1)';
+        avatarImg.style.animation = 'tutBounce 0.55s cubic-bezier(0.34, 1.56, 0.64, 1)';
 
-        // Re-trigger bubble pop animation
+        // Bubble pop animation
         bubbleEl.style.animation = 'none';
         void bubbleEl.offsetWidth;
-        bubbleEl.style.animation = 'tutBubblePop 0.4s cubic-bezier(0.16, 1, 0.3, 1) both';
+        bubbleEl.style.animation = 'tutBubblePop 0.35s cubic-bezier(0.22, 1, 0.36, 1) both';
 
-        // Set text
+        if (progressEl) {
+            progressEl.textContent = `Step ${tutWtIndex + 1} of ${currentTutSteps.length}`;
+        }
         textEl.textContent = step.text;
 
-        // Remove old skip button if any
-        var oldSkip = document.querySelector('.tut-wt-skip');
-        if (oldSkip) oldSkip.remove();
+        btnEl.classList.remove('hidden');
+        btnEl.textContent = step.btnLabel || (step.action === 'finish' ? 'Finish' : 'Next');
+        btnEl.onclick = function(e) {
+            e.stopPropagation();
+            if (step.action === 'finish') closeTutorial();
+            else _tutWtAdvanceStep();
+        };
 
-        if (step.action === 'next' || step.action === 'finish') {
-            btnEl.classList.remove('hidden');
-            btnEl.textContent = step.btnLabel || 'Next';
-
-            if (step.action === 'finish') {
-                btnEl.onclick = function() { closeTutorial(); };
-            } else {
-                btnEl.onclick = function() {
-                    tutWtIndex++;
-                    _renderTutWtStep();
-                };
-            }
-
-            // Block clicks outside the tutorial bubble or spotlight area
-            _tutWtBlockHandler = function(e) {
-                var isBubble = e.target.closest('.tut-wt-avatar-wrap');
-                var isSpotlight = e.target.closest('.tut-wt-spotlight') || e.target.closest('.tut-wt-elevated');
-                
-                if (!isBubble && !isSpotlight) {
-                    // Block clicks on background
-                    e.stopPropagation();
-                    e.preventDefault();
-                } else if (isSpotlight && !isBubble) {
-                    // If they click the highlighted feature, let the click happen AND auto-advance the tutorial!
-                    setTimeout(function() {
-                        tutWtIndex++;
-                        _renderTutWtStep();
-                    }, 600);
-                }
+        if (skipEl) {
+            skipEl.style.display = (step.action === 'finish') ? 'none' : 'inline-block';
+            skipEl.onclick = function(e) {
+                e.stopPropagation();
+                closeTutorial();
             };
-            document.addEventListener('click', _tutWtBlockHandler, true);
         }
-
-        // --- DYNAMIC POSITIONING & SPOTLIGHT LOGIC ---
-        var wrapEl = document.getElementById('tut-wt-avatar-wrap');
-        wrapEl.classList.remove('tut-wt-pos-left', 'tut-wt-pos-right', 'tut-wt-pos-top', 'tut-wt-pos-bottom');
-        wrapEl.style.top = ''; wrapEl.style.bottom = ''; wrapEl.style.left = ''; wrapEl.style.right = '';
 
         var targetEl = step.target ? document.querySelector(step.target) : null;
-        if (targetEl) {
-            targetEl.classList.add('tut-wt-spotlight');
-            _tutWtPrevSpotlight = targetEl;
-            _tutWtElevateAncestors(targetEl);
+        _tutWtCurrentTarget = targetEl;
 
-            var rect = targetEl.getBoundingClientRect();
-            var screenW = window.innerWidth;
-            var screenH = window.innerHeight;
-
-            // Horizontal positioning: Opposite side of target
-            if (rect.left + (rect.width/2) > screenW / 2) {
-                wrapEl.classList.add('tut-wt-pos-left');
-                wrapEl.style.left = '20px';
-                wrapEl.style.right = 'auto';
-            } else {
-                wrapEl.classList.add('tut-wt-pos-right');
-                wrapEl.style.right = '20px';
-                wrapEl.style.left = 'auto';
-            }
-
-            // Vertical positioning: Opposite side of target
-            if (rect.top + (rect.height/2) > screenH / 2) {
-                wrapEl.classList.add('tut-wt-pos-top');
-                wrapEl.style.top = '60px'; // Give clearance for top nav/headers
-                wrapEl.style.bottom = 'auto';
-            } else {
-                wrapEl.classList.add('tut-wt-pos-bottom');
-                wrapEl.style.bottom = (window.innerWidth <= 480 ? '20px' : '60px');
-                wrapEl.style.top = 'auto';
-            }
-        } else {
-            // Default position
-            wrapEl.classList.add('tut-wt-pos-right', 'tut-wt-pos-bottom');
-            wrapEl.style.bottom = (window.innerWidth <= 480 ? '20px' : '60px');
-            wrapEl.style.right = (window.innerWidth <= 480 ? '10px' : '20px');
+        if (targetEl && !targetEl.closest('.bottom-bar') && !targetEl.closest('.full-player-overlay') && !targetEl.closest('.mini-player')) {
+            try { targetEl.scrollIntoView({ behavior: 'auto', block: 'center' }); } catch (e) {}
         }
+
+        // Wait a frame so newly switched tabs / scrolled elements / slideUp overlays settle cleanly
+        requestAnimationFrame(() => {
+            _tutWtPositionElements(targetEl);
+            setTimeout(() => {
+                if (document.body.classList.contains('tutorial-active') && _tutWtCurrentTarget === targetEl) {
+                    _tutWtPositionElements(targetEl);
+                }
+            }, 180);
+            setTimeout(() => {
+                if (document.body.classList.contains('tutorial-active') && _tutWtCurrentTarget === targetEl) {
+                    _tutWtPositionElements(targetEl);
+                }
+            }, 280);
+        });
+
+        // Allow clicks on tutorial bubble OR inside highlighted target; block stray background clicks
+        _tutWtBlockHandler = function(e) {
+            if (e.target.closest('.tut-wt-avatar-wrap')) return;
+
+            var hitSpotlight = false;
+            if (_tutWtCurrentTarget) {
+                if (_tutWtCurrentTarget === e.target || _tutWtCurrentTarget.contains(e.target)) {
+                    hitSpotlight = true;
+                } else {
+                    var r = _tutWtCurrentTarget.getBoundingClientRect();
+                    if (r.width > 0 && r.height > 0 && e.clientX >= r.left - 6 && e.clientX <= r.right + 6 && e.clientY >= r.top - 6 && e.clientY <= r.bottom + 6) {
+                        hitSpotlight = true;
+                    }
+                }
+            }
+
+            if (hitSpotlight) {
+                // Allow interacting with highlighted inputs without jumping away immediately
+                var isInput = e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA';
+                if (!isInput && step.action === 'next') {
+                    setTimeout(() => {
+                        if (document.body.classList.contains('tutorial-active') && _tutWtCurrentTarget === targetEl) {
+                            _tutWtAdvanceStep();
+                        }
+                    }, 380);
+                }
+                return;
+            }
+
+            e.stopPropagation();
+            e.preventDefault();
+        };
+        document.addEventListener('click', _tutWtBlockHandler, true);
     }
 
     // ===== SONG LYRICS SYSTEM (Spotify-style Real-time Synced) =====
