@@ -85,65 +85,81 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
     }
 
     // --- INTRO SEQUENCE ---
+    let _introTimers = [];
+    function _clearIntroTimers() {
+        _introTimers.forEach(id => clearTimeout(id));
+        _introTimers = [];
+    }
     function playIntroSequence(role) {
         const overlay = document.getElementById('cinematic-overlay');
         const text = document.getElementById('intro-text');
         const vidContainer = document.getElementById('intro-video-container');
         const iframe = document.getElementById('intro-iframe');
         const hint = document.getElementById('orientation-hint');
+        if (!overlay || !text || !vidContainer || !iframe) return;
 
-        overlay.style.display = 'flex';
-
-        // Mitsuha role: skip text, go straight to video
-        if (role === 'mitsuha') {
-            text.style.display = 'none';
-            hint.style.display = 'flex';
-            setTimeout(() => {
-                vidContainer.style.opacity = '1';
-                iframe.src = "https://www.youtube.com/embed/-pHfPJGatgE?autoplay=1&controls=0&modestbranding=1&rel=0&showinfo=0&loop=1&mute=0&playsinline=1";
-            }, 500);
-            setTimeout(() => { hint.style.display = 'none'; }, 5000);
-            return;
+        _clearIntroTimers();
+        clearTimeout(window._tutAutoTimer);
+        if (currentUser && currentUser.uid) {
+            localStorage.setItem('musubi_intro_seen_' + currentUser.uid, 'true');
         }
-        
-        // Taki role: full cinematic sequence
-        // 1s: Fade in Text and Hint
-        setTimeout(() => { 
-            text.style.opacity = '1'; 
-            hint.style.display = 'flex';
-        }, 1000);
 
-        // 7s: Fade out Text
-        setTimeout(() => { text.style.opacity = '0'; }, 7000);
+        // Reset clean initial visual state before playing
+        overlay.style.opacity = '1';
+        overlay.style.display = 'flex';
+        text.style.display = 'block';
+        text.style.opacity = '0';
+        vidContainer.style.opacity = '0';
+        vidContainer.style.pointerEvents = 'none';
+        iframe.src = '';
 
-        // 9s: Fade in Video
-        setTimeout(() => {
-            text.style.display = 'none'; // Clear text to ensure video is clickable
+        // Step 1: Fade in the Your Name intro paragraph for both roles
+        _introTimers.push(setTimeout(() => {
+            text.style.opacity = '1';
+            if (hint) hint.style.display = 'flex';
+        }, 400));
+
+        // Step 2: Fade out paragraph
+        _introTimers.push(setTimeout(() => {
+            text.style.opacity = '0';
+        }, 6400));
+
+        // Step 3: Reveal & autoplay YouTube video (muted for reliable browser autoplay, controls=1 so user can unmute)
+        _introTimers.push(setTimeout(() => {
+            text.style.display = 'none';
+            vidContainer.style.pointerEvents = 'auto';
             vidContainer.style.opacity = '1';
-            iframe.src = "https://www.youtube.com/embed/-pHfPJGatgE?autoplay=1&controls=0&modestbranding=1&rel=0&showinfo=0&loop=1&mute=0&playsinline=1";
-        }, 9000);
+            iframe.src = "https://www.youtube.com/embed/-pHfPJGatgE?autoplay=1&mute=1&controls=1&modestbranding=1&rel=0&loop=1&playlist=-pHfPJGatgE&playsinline=1";
+        }, 8200));
 
-        // 12s: Hide hint to not distract from video
-        setTimeout(() => { hint.style.display = 'none'; }, 12000);
+        // Step 4: Hide orientation hint
+        _introTimers.push(setTimeout(() => {
+            if (hint) hint.style.display = 'none';
+        }, 12000));
     }
 
     function endIntroSequence() {
+        _clearIntroTimers();
         const overlay = document.getElementById('cinematic-overlay');
-        overlay.style.opacity = '0';
-        // Exit fullscreen if active
+        const vidContainer = document.getElementById('intro-video-container');
+        const hint = document.getElementById('orientation-hint');
+        if (hint) hint.style.display = 'none';
+        if (vidContainer) vidContainer.style.pointerEvents = 'none';
+        if (overlay) overlay.style.opacity = '0';
         if (document.fullscreenElement) {
             document.exitFullscreen().catch(() => {});
         }
         setTimeout(() => {
-            overlay.style.display = 'none';
-            document.getElementById('intro-iframe').src = ""; // Stop video
-            // Auto-show tutorial for new users after intro finishes
+            if (overlay) overlay.style.display = 'none';
+            const iframe = document.getElementById('intro-iframe');
+            if (iframe) iframe.src = "";
+            if (typeof activateWinterExperience === 'function') activateWinterExperience();
             if (!localStorage.getItem('mainTutorialDone')) {
                 setTimeout(() => showTutorial('main'), 600);
             } else {
                 maybeShowDailyTearOff();
             }
-        }, 2000); // Match CSS transition
+        }, 1200);
     }
 
     // --- LANDSCAPE INTRO VIDEO FULLSCREEN ---
@@ -619,21 +635,23 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
                     initNotificationSystem();
                     initDraftAutoSave();
                     
+                    const introSeenKey = 'musubi_intro_seen_' + user.uid;
+                    const introOverlay = document.getElementById('cinematic-overlay');
+                    const introCurrentlyPlaying = introOverlay && introOverlay.style.display === 'flex';
                     if (typeof activateWinterExperience === 'function') activateWinterExperience();
-                    // Trigger Intro Sequence ONLY for new signups
-                    if (sessionStorage.getItem('justSignedUp') === 'true') {
-                        playIntroSequence(currentUser.role);
+                    // Trigger Intro Sequence ONLY once on first entry / signup (and wait if locked)
+                    if (!introCurrentlyPlaying && (!lock || sessionStorage.getItem('unlocked')) && (sessionStorage.getItem('justSignedUp') === 'true' || !localStorage.getItem(introSeenKey))) {
                         sessionStorage.removeItem('justSignedUp');
-                        // Tutorial will be triggered after intro ends
-                    } else if (!localStorage.getItem('mainTutorialDone') && (!lock || sessionStorage.getItem('unlocked'))) {
-                        // First-time user who hasn't completed main tutorial yet (and not blocked by lock screen)
+                        playIntroSequence(currentUser.role);
+                    } else if (!introCurrentlyPlaying && !localStorage.getItem('mainTutorialDone') && (!lock || sessionStorage.getItem('unlocked'))) {
                         clearTimeout(window._tutAutoTimer);
                         window._tutAutoTimer = setTimeout(() => {
-                            if (currentUser && !document.body.classList.contains('tutorial-active')) {
+                            const curIntro = document.getElementById('cinematic-overlay');
+                            if (currentUser && !(curIntro && curIntro.style.display === 'flex') && !document.body.classList.contains('tutorial-active')) {
                                 showTutorial('main');
                             }
                         }, 900);
-                    } else if (!lock || sessionStorage.getItem('unlocked')) {
+                    } else if (!introCurrentlyPlaying && (!lock || sessionStorage.getItem('unlocked'))) {
                         maybeShowDailyTearOff();
                     }
                 } else if (window._pendingSignupUid === user.uid) {
