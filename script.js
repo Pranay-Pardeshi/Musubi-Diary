@@ -5232,14 +5232,15 @@ if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
             }
         }
 
-        // Santa Sleigh: First daily visit (~1.5s) + repeat every 15 minutes
-        const todayKey = _getSantaDayKey();
-        if (localStorage.getItem("musubi_santa_day") !== todayKey) {
+        // Santa Sleigh: Launch ~1.5s on every app open + repeat every 15 minutes
+        if (!s.santaLaunchedThisSession) {
+            s.santaLaunchedThisSession = true;
             clearTimeout(s.santaInitTimer);
             s.santaInitTimer = setTimeout(() => {
                 if (_isSantaAllowed()) {
-                    localStorage.setItem("musubi_santa_day", _getSantaDayKey());
                     launchSantaSleigh();
+                } else {
+                    s.santaLaunchedThisSession = false;
                 }
             }, 1500);
         }
