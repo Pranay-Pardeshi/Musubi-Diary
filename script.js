@@ -1,13 +1,8 @@
 
-const firebaseConfig = {
-      apiKey: "AIzaSyD40csyp5CtEHzwzv6QXCsjwKZXCf7guls",
-      authDomain: "jarvis-website-sign-in-feature.firebaseapp.com",
-      projectId: "jarvis-website-sign-in-feature",
-      storageBucket: "jarvis-website-sign-in-feature.firebasestorage.app",
-      messagingSenderId: "88057670607",
-      appId: "1:88057670607:web:8a4448a53451cde24dc0ba",
-      measurementId: "G-V04D48SN7P"
-    };
+const firebaseConfig = window.__MUSUBI_FIREBASE_CONFIG__;
+if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
+    console.error("Missing Firebase configuration. Ensure Vercel Environment Variables or local .env.local are configured.");
+}
 
     firebase.initializeApp(firebaseConfig);
     const auth = firebase.auth();

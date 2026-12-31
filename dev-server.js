@@ -103,10 +103,55 @@ try {
     console.warn('[Musubi Live] Recursive watch warning (falling back):', err.message);
 }
 
+// Helper: Read local .env / .env.local for local /api/firebase-config emulation
+function loadLocalEnv() {
+    const env = { ...process.env };
+    for (const file of ['.env', '.env.local']) {
+        const full = path.join(ROOT_DIR, file);
+        if (!fs.existsSync(full)) continue;
+        const lines = fs.readFileSync(full, 'utf8').split(/\r?\n/);
+        for (const raw of lines) {
+            const line = raw.trim();
+            if (!line || line.startsWith('#')) continue;
+            const eq = line.indexOf('=');
+            if (eq === -1) continue;
+            const key = line.slice(0, eq).trim();
+            let val = line.slice(eq + 1).trim();
+            if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+                val = val.slice(1, -1);
+            }
+            env[key] = val;
+        }
+    }
+    return env;
+}
+
 // Create HTTP Server
 const server = http.createServer((req, res) => {
     const parsedUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     let pathname = decodeURIComponent(parsedUrl.pathname);
+
+    // Local emulation of Vercel /api/firebase-config endpoint
+    if (pathname === '/api/firebase-config') {
+        const env = loadLocalEnv();
+        const cfg = {
+            apiKey: env.FIREBASE_API_KEY || '',
+            authDomain: env.FIREBASE_AUTH_DOMAIN || '',
+            projectId: env.FIREBASE_PROJECT_ID || '',
+            storageBucket: env.FIREBASE_STORAGE_BUCKET || '',
+            messagingSenderId: env.FIREBASE_MESSAGING_SENDER_ID || '',
+            appId: env.FIREBASE_APP_ID || '',
+            measurementId: env.FIREBASE_MEASUREMENT_ID || ''
+        };
+        const payload = `window.__MUSUBI_FIREBASE_CONFIG__ = ${JSON.stringify(cfg)};`;
+        res.writeHead(200, {
+            'Content-Type': 'application/javascript; charset=utf-8',
+            'Cache-Control': 'no-store, max-age=0',
+            'Access-Control-Allow-Origin': '*'
+        });
+        res.end(payload);
+        return;
+    }
 
     // Endpoint: Server-Sent Events stream
     if (pathname === '/__livereload') {
